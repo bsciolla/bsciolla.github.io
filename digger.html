@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+
+<html>
+    <head>
+        <meta charset="utf-8">
+        <title>Digger game</title>
+        <meta name="author" content="Bruno Sciolla">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+            body { margin: 8px; font-family: sans-serif; }
+            #game canvas { max-width: 100%; max-height: calc(100vh - 80px); }
+        </style>
+    </head>
+    <body>
+        <p><a href="/">Back to game selection</a> · Arrow keys to move and dig. <button id="newWorld" type="button">New world</button></p>
+        <div id="game"></div>
+        <script src="lib/pixi.min.js"></script>
+        <script type="module" src="digger/main.js"></script>
+    </body>
+</html>

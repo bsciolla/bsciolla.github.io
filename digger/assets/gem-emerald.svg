@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="gem-emerald-g0" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#07050a" stop-opacity="0.72"/><stop offset="0.55" stop-color="#07050a" stop-opacity="0.55"/><stop offset="1" stop-color="#07050a" stop-opacity="0"/></radialGradient>
+<linearGradient id="gem-emerald-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#91f1b8"/><stop offset="1" stop-color="#7cd8a1"/></linearGradient>
+<linearGradient id="gem-emerald-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8f7d2"/><stop offset="1" stop-color="#a2deba"/></linearGradient>
+<linearGradient id="gem-emerald-g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5edf97"/><stop offset="1" stop-color="#4cc782"/></linearGradient>
+<linearGradient id="gem-emerald-g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ca35f"/><stop offset="1" stop-color="#1c8d4c"/></linearGradient>
+<linearGradient id="gem-emerald-g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20794b"/><stop offset="1" stop-color="#10653a"/></linearGradient>
+<linearGradient id="gem-emerald-g6" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d6b44"/><stop offset="1" stop-color="#0e5832"/></linearGradient>
+<linearGradient id="gem-emerald-g7" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#258853"/><stop offset="1" stop-color="#157341"/></linearGradient>
+<linearGradient id="gem-emerald-g8" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4dd68a"/><stop offset="1" stop-color="#3bbe76"/></linearGradient>
+<linearGradient id="gem-emerald-g9" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a9a5a"/><stop offset="1" stop-color="#198547"/></linearGradient>
+<linearGradient id="gem-emerald-g10" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#289155"/><stop offset="1" stop-color="#177c43"/></linearGradient>
+<linearGradient id="gem-emerald-g11" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26884f"/><stop offset="1" stop-color="#16733d"/></linearGradient>
+<linearGradient id="gem-emerald-g12" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ae29b"/><stop offset="1" stop-color="#47ca86"/></linearGradient>
+<linearGradient id="gem-emerald-g13" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93f3bc"/><stop offset="1" stop-color="#7edaa6"/></linearGradient>
+<linearGradient id="gem-emerald-g14" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#adf6cb"/><stop offset="1" stop-color="#97dcb4"/></linearGradient>
+<linearGradient id="gem-emerald-g15" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64e4a0"/><stop offset="1" stop-color="#51cb8b"/></linearGradient>
+<linearGradient id="gem-emerald-g16" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#299356"/><stop offset="1" stop-color="#187e44"/></linearGradient>
+<linearGradient id="gem-emerald-g17" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#55e598"/><stop offset="1" stop-color="#16864a"/></linearGradient>
+</defs>
+<ellipse cx="24" cy="25" rx="20" ry="20" fill="url(#gem-emerald-g0)"/>
+<polygon points="13.5,15.5 19.5,9.5 20.8,12.5 16.5,16.8" fill="url(#gem-emerald-g1)"/>
+<polygon points="19.5,9.5 28.5,9.5 27.2,12.5 20.8,12.5" fill="url(#gem-emerald-g2)"/>
+<polygon points="28.5,9.5 34.5,15.5 31.5,16.8 27.2,12.5" fill="url(#gem-emerald-g3)"/>
+<polygon points="34.5,15.5 34.5,32.5 31.5,31.2 31.5,16.8" fill="url(#gem-emerald-g4)"/>
+<polygon points="34.5,32.5 28.5,38.5 27.2,35.5 31.5,31.2" fill="url(#gem-emerald-g5)"/>
+<polygon points="28.5,38.5 19.5,38.5 20.8,35.5 27.2,35.5" fill="url(#gem-emerald-g6)"/>
+<polygon points="19.5,38.5 13.5,32.5 16.5,31.2 20.8,35.5" fill="url(#gem-emerald-g7)"/>
+<polygon points="13.5,32.5 13.5,15.5 16.5,16.8 16.5,31.2" fill="url(#gem-emerald-g8)"/>
+<polygon points="16.5,16.8 20.8,12.5 22.1,15.5 19.5,18.1" fill="url(#gem-emerald-g9)"/>
+<polygon points="20.8,12.5 27.2,12.5 25.9,15.5 22.1,15.5" fill="url(#gem-emerald-g10)"/>
+<polygon points="27.2,12.5 31.5,16.8 28.5,18.1 25.9,15.5" fill="url(#gem-emerald-g11)"/>
+<polygon points="31.5,16.8 31.5,31.2 28.5,29.9 28.5,18.1" fill="url(#gem-emerald-g12)"/>
+<polygon points="31.5,31.2 27.2,35.5 25.9,32.5 28.5,29.9" fill="url(#gem-emerald-g13)"/>
+<polygon points="27.2,35.5 20.8,35.5 22.1,32.5 25.9,32.5" fill="url(#gem-emerald-g14)"/>
+<polygon points="20.8,35.5 16.5,31.2 19.5,29.9 22.1,32.5" fill="url(#gem-emerald-g15)"/>
+<polygon points="16.5,31.2 16.5,16.8 19.5,18.1 19.5,29.9" fill="url(#gem-emerald-g16)"/>
+<polygon points="19.5,18.1 22.1,15.5 25.9,15.5 28.5,18.1 28.5,29.9 25.9,32.5 22.1,32.5 19.5,29.9" fill="url(#gem-emerald-g17)"/>
+<polygon points="19.5,18.5 22.5,15.5 25,15.5 19.5,26" fill="#ffffff" opacity="0.3"/>
+<polygon points="19,11.2 19.9,14.1 22.8,15 19.9,15.9 19,18.8 18.1,15.9 15.2,15 18.1,14.1" fill="#ffffff" opacity="0.95"/>
+</svg>

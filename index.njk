@@ -3,6 +3,13 @@ title: Accueil
 layout: base.njk
 ---
 
+<h2>Choose a game</h2>
+<nav class="game-select" aria-label="Choose a game">
+  <a href="/demo.html">Matching game</a>
+  <a href="/digger.html">Digger game</a>
+</nav>
+<p>Don't bother it's for my own use only.</p>
+
 <h1>Bienvenue sur mon site</h1>
 
 <p>Ceci est la page d'accueil.</p>
@@ -18,9 +25,6 @@ layout: base.njk
 </ul>
 
 <p>Ajoutez des images, des liens, du code, etc.</p>
-
-<h2>Game</h2>
-<p><a href="/demo.html">Matching game</a> Don't bother it's for my own use only.</p>
 
 {% if collections.posts.length > 0 %}
 <h2>Recent Posts</h2>

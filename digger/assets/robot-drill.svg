@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<linearGradient id="robot-drill-g0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eceef2"/><stop offset="1" stop-color="#6f727d"/></linearGradient>
+<linearGradient id="robot-drill-g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aeb1ba"/><stop offset="1" stop-color="#484b55"/></linearGradient>
+<linearGradient id="robot-drill-g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#8d909b"/></linearGradient>
+<linearGradient id="robot-drill-g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9acb8"/><stop offset="1" stop-color="#4c4f5b"/></linearGradient>
+<radialGradient id="robot-drill-g4" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#f2f3f6"/><stop offset="0.6" stop-color="#b9bcc5"/><stop offset="1" stop-color="#656873"/></radialGradient>
+</defs>
+<polygon points="24,20.5 34,20.5 34,27.5 24,27.5" fill="url(#robot-drill-g0)"/>
+<polygon points="27.5,19.8 29.5,19.8 29.5,28.2 27.5,28.2" fill="url(#robot-drill-g1)"/>
+<polygon points="32.5,16 34,14.8 36,14.8 36,33.2 34,33.2 32.5,32" fill="url(#robot-drill-g1)"/>
+<polygon points="36,15.4 47.8,24 36,32.6" fill="url(#robot-drill-g2)"/>
+<polygon points="36,15.4 37.6,16.6 39.9,29.8 38.3,30.9" fill="url(#robot-drill-g3)"/>
+<polygon points="39.4,17.9 41,19 43.3,27.3 41.7,28.4" fill="url(#robot-drill-g3)"/>
+<polygon points="42.8,20.4 44.4,21.5 46.7,24.8 45.1,26" fill="url(#robot-drill-g3)"/>
+<polygon points="21.5,19.6 26.5,19.6 28.4,21.5 28.4,26.5 26.5,28.4 21.5,28.4 19.6,26.5 19.6,21.5" fill="url(#robot-drill-g4)"/>
+<polygon points="23,22.3 25,22.3 25.7,23 25.7,25 25,25.7 23,25.7 22.3,25 22.3,23" fill="#4a4d57"/>
+</svg>

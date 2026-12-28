@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="gem-quartz-g0" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#07050a" stop-opacity="0.72"/><stop offset="0.55" stop-color="#07050a" stop-opacity="0.55"/><stop offset="1" stop-color="#07050a" stop-opacity="0"/></radialGradient>
+<linearGradient id="gem-quartz-g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0e4eb"/><stop offset="1" stop-color="#b3bed0"/></linearGradient>
+<linearGradient id="gem-quartz-g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab6ca"/><stop offset="1" stop-color="#7a89a5"/></linearGradient>
+<linearGradient id="gem-quartz-g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ebebeb"/><stop offset="1" stop-color="#d2d9e6"/></linearGradient>
+<linearGradient id="gem-quartz-g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d2e0"/><stop offset="1" stop-color="#a0acc3"/></linearGradient>
+<linearGradient id="gem-quartz-g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d2d5db"/><stop offset="1" stop-color="#a8b2c2"/></linearGradient>
+<linearGradient id="gem-quartz-g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9faabd"/><stop offset="1" stop-color="#72809a"/></linearGradient>
+<linearGradient id="gem-quartz-g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbdbdb"/><stop offset="1" stop-color="#c4cbd7"/></linearGradient>
+<linearGradient id="gem-quartz-g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bcc4d2"/><stop offset="1" stop-color="#96a1b6"/></linearGradient>
+<linearGradient id="gem-quartz-g9" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f8ff"/><stop offset="1" stop-color="#c3cfe2"/></linearGradient>
+<linearGradient id="gem-quartz-g10" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c6dc"/><stop offset="1" stop-color="#8595b3"/></linearGradient>
+<linearGradient id="gem-quartz-g11" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4ecfa"/></linearGradient>
+<linearGradient id="gem-quartz-g12" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbe4f4"/><stop offset="1" stop-color="#aebbd4"/></linearGradient>
+<linearGradient id="gem-quartz-g13" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d5deee"/><stop offset="1" stop-color="#7c89a4"/></linearGradient>
+</defs>
+<ellipse cx="24" cy="25" rx="20" ry="20" fill="url(#gem-quartz-g0)"/>
+<polygon points="14.5,35.8 9.2,26.9 12.7,27.1 18.1,36" fill="url(#gem-quartz-g1)"/>
+<polygon points="18.1,36 12.7,27.1 15.2,23.3 20.5,32.2" fill="url(#gem-quartz-g2)"/>
+<polygon points="9.2,26.9 9,19.3 12.7,27.1" fill="url(#gem-quartz-g3)"/>
+<polygon points="12.7,27.1 9,19.3 15.2,23.3" fill="url(#gem-quartz-g4)"/>
+<polygon points="27.6,32.9 32.5,24.4 33.9,27.6 29.1,36" fill="url(#gem-quartz-g5)"/>
+<polygon points="29.1,36 33.9,27.6 38.2,27.7 33.4,36.1" fill="url(#gem-quartz-g6)"/>
+<polygon points="32.5,24.4 38.8,20.8 33.9,27.6" fill="url(#gem-quartz-g7)"/>
+<polygon points="33.9,27.6 38.8,20.8 38.2,27.7" fill="url(#gem-quartz-g8)"/>
+<polygon points="18,36.7 18.9,19.2 23.5,21.4 22.6,39" fill="url(#gem-quartz-g9)"/>
+<polygon points="22.6,39 23.5,21.4 29.9,19.8 29,37.3" fill="url(#gem-quartz-g10)"/>
+<polygon points="18.9,19.2 25.3,9.1 23.5,21.4" fill="url(#gem-quartz-g11)"/>
+<polygon points="23.5,21.4 25.3,9.1 29.9,19.8" fill="url(#gem-quartz-g12)"/>
+<polygon points="14,34 20,32.5 25,36 31,33 34.5,35 29,39.5 19,39.5" fill="url(#gem-quartz-g13)"/>
+<polygon points="21,14 22,17 25,18 22,19 21,22 20,19 17,18 20,17" fill="#ffffff" opacity="0.95"/>
+</svg>

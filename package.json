@@ -5,10 +5,14 @@
   "scripts": {
     "build": "npx @11ty/eleventy",
     "serve": "npx @11ty/eleventy --serve",
-    "start": "npm run serve"
+    "start": "npm run serve",
+    "test": "node --test \"digger-tests/*.test.mjs\""
   },
   "devDependencies": {
     "@11ty/eleventy": "^2.0.1",
     "luxon": "^3.4.4"
+  },
+  "dependencies": {
+    "pixi.js": "8.24.0"
   }
 }

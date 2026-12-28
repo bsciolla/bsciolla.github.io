@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="gem-diamond-g0" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#07050a" stop-opacity="0.72"/><stop offset="0.55" stop-color="#07050a" stop-opacity="0.55"/><stop offset="1" stop-color="#07050a" stop-opacity="0"/></radialGradient>
+<linearGradient id="gem-diamond-g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9fbff"/><stop offset="1" stop-color="#86edf8"/></linearGradient>
+<linearGradient id="gem-diamond-g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86f0fb"/><stop offset="1" stop-color="#4fd6e8"/></linearGradient>
+<linearGradient id="gem-diamond-g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bdf8ff"/></linearGradient>
+<linearGradient id="gem-diamond-g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9df4fd"/><stop offset="1" stop-color="#5cdcec"/></linearGradient>
+<linearGradient id="gem-diamond-g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62dded"/><stop offset="1" stop-color="#35bcd3"/></linearGradient>
+<linearGradient id="gem-diamond-g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7eeaf7"/><stop offset="1" stop-color="#2fb4cc"/></linearGradient>
+<linearGradient id="gem-diamond-g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4fdff"/><stop offset="1" stop-color="#6ff3ff"/></linearGradient>
+<linearGradient id="gem-diamond-g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#52d3e6"/><stop offset="1" stop-color="#238fa9"/></linearGradient>
+<linearGradient id="gem-diamond-g9" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#35b4cc"/><stop offset="1" stop-color="#1a7590"/></linearGradient>
+</defs>
+<ellipse cx="24" cy="25" rx="20" ry="20" fill="url(#gem-diamond-g0)"/>
+<polygon points="9,21 16,12.5 16,21" fill="url(#gem-diamond-g1)"/>
+<polygon points="16,12.5 24,21 16,21" fill="url(#gem-diamond-g2)"/>
+<polygon points="16,12.5 32,12.5 24,21" fill="url(#gem-diamond-g3)"/>
+<polygon points="32,12.5 32,21 24,21" fill="url(#gem-diamond-g4)"/>
+<polygon points="32,12.5 39,21 32,21" fill="url(#gem-diamond-g5)"/>
+<polygon points="9,21 16,21 24,39" fill="url(#gem-diamond-g6)"/>
+<polygon points="16,21 24,21 24,39" fill="url(#gem-diamond-g7)"/>
+<polygon points="24,21 32,21 24,39" fill="url(#gem-diamond-g8)"/>
+<polygon points="32,21 39,21 24,39" fill="url(#gem-diamond-g9)"/>
+<polygon points="17,11.5 18.1,14.9 21.5,16 18.1,17.1 17,20.5 15.9,17.1 12.5,16 15.9,14.9" fill="#ffffff" opacity="0.95"/>
+<polygon points="33,23.6 33.6,25.4 35.4,26 33.6,26.6 33,28.4 32.4,26.6 30.6,26 32.4,25.4" fill="#ffffff" opacity="0.95"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="water-g0" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff" stop-opacity="0.1"/><stop offset="1" stop-color="#e2f3ff" stop-opacity="0.55"/></radialGradient>
+</defs>
+<rect x="0" y="0" width="48" height="48" fill="#2f7fd0" opacity="0.58"/>
+<polygon points="1.5,9 5.8,7.2 10,6.8 14.2,8.1 18.5,9.7 14.2,9.7 10,8.6 5.8,9" fill="#cbe9ff" opacity="0.36"/>
+<polygon points="27.5,17 30.8,15.2 34,14.8 37.2,16.1 40.5,17.7 37.2,17.7 34,16.6 30.8,17" fill="#cbe9ff" opacity="0.36"/>
+<polygon points="12.5,29 17.2,27.2 22,26.8 26.8,28.1 31.5,29.7 26.8,29.7 22,28.6 17.2,29" fill="#cbe9ff" opacity="0.36"/>
+<polygon points="-10.5,38 -6.8,36.2 -3,35.8 0.8,37.1 4.5,38.7 0.8,38.7 -3,37.6 -6.8,38" fill="#cbe9ff" opacity="0.36"/>
+<polygon points="37.5,38 41.2,36.2 45,35.8 48.8,37.1 52.5,38.7 48.8,38.7 45,37.6 41.2,38" fill="#cbe9ff" opacity="0.36"/>
+<polygon points="2,42 4.5,40.2 7,39.8 9.5,41.1 12,42.7 9.5,42.7 7,41.6 4.5,42" fill="#cbe9ff" opacity="0.36"/>
+<ellipse cx="29" cy="6" rx="1.1" ry="1.1" fill="url(#water-g0)"/>
+<ellipse cx="16" cy="37" rx="1.5" ry="1.5" fill="url(#water-g0)"/>
+<ellipse cx="41" cy="26" rx="0.8" ry="0.8" fill="url(#water-g0)"/>
+</svg>
