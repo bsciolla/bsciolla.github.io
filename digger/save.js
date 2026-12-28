@@ -2,17 +2,16 @@
 // without storage the game just isn't saved.
 import { config } from "./config.js";
 import { EMPTY, FLOOR, WATER, createWorld } from "./world.js";
-import { createRobot } from "./robot.js";
+import { createRobot, place } from "./robot.js";
 
 const KEY = "digger-save";
-const VERSION = 1;   // raise it when the saved data changes meaning
+const VERSION = 2;   // raise it when the saved data changes meaning
 
 // The grids of the world, with the values each one may hold.
 const grids = {
     rock: value => value === EMPTY || value <= config.rocks.length || value === FLOOR,
     gem: value => value <= config.gems.length,
     fluid: value => value <= WATER,
-    hitsNeeded: () => true,
     hitsDone: () => true,
     revealed: value => value <= 1
 };
@@ -20,11 +19,13 @@ const grids = {
 export function saveGame(storage, world, robot) {
     if (!storage) return;
     try {
-        const { column, row, facing, cargo, money, upgrades, waterMs } = robot;
+        const {
+            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs
+        } = robot;
         const data = {
             version: VERSION,
             seed: world.seed,
-            robot: { column, row, facing, cargo, money, upgrades, waterMs }
+            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs }
         };
         for (const name in grids) data[name] = encode(world[name]);
         storage.setItem(KEY, JSON.stringify(data));
@@ -63,19 +64,31 @@ export function clearSave(storage) {
 // A new robot carrying over the saved fields, or null if one of them makes no sense.
 function loadRobot(saved, world) {
     const isIndex = (value, length) => Number.isInteger(value) && value >= 0 && value < length;
+    const isCount = (value, max) => Number.isInteger(value) && value >= 1 && value <= max;
     const isAmount = value => Number.isFinite(value) && value >= 0;
-    const { column, row, facing, cargo, money, upgrades, waterMs } = saved;
+    const {
+        column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs
+    } = saved;
     const robot = createRobot();
 
     const valid = isIndex(column, world.columns) && isIndex(row, world.rows)
         && ["up", "down", "left", "right"].includes(facing)
-        && Array.isArray(cargo) && cargo.every(gem => Number.isInteger(gem) && gem >= 1 && gem <= config.gems.length)
+        && Array.isArray(cargo) && cargo.every(gem => isCount(gem, config.gems.length))
         && isAmount(money) && isAmount(waterMs)
-        && Object.keys(robot.upgrades).every(track => isIndex(upgrades[track], config.upgrades[track].length));
+        && isCount(lives, config.lives) && isCount(zones, config.zones.length)
+        && isIndex(record, world.rows)
+        && Object.keys(robot.upgrades).every(track => isIndex(upgrades[track], config.upgrades[track].length))
+        && Object.keys(robot.items).every(kind => isIndex(items[kind], config.items[kind].max + 1))
+        // The most the hull holds depends on its level, checked just above.
+        && Number.isFinite(hull) && hull > 0 && hull <= config.upgrades.hull[upgrades.hull];
     if (!valid) return null;
 
-    Object.assign(robot, { column, row, facing, cargo: [...cargo], money, waterMs });
+    place(robot, column, row);
+    Object.assign(robot, {
+        facing, money, cargo: [...cargo], hull, lives, record, zones, waterMs
+    });
     for (const track in robot.upgrades) robot.upgrades[track] = upgrades[track];
+    for (const kind in robot.items) robot.items[kind] = items[kind];
     return robot;
 }
 

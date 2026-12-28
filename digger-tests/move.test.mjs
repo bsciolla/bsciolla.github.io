@@ -5,40 +5,24 @@ import { createWorld } from "../digger/world.js";
 import { createRobot, press, release, update } from "../digger/robot.js";
 import { cameraOffset } from "../digger/render.js";
 
-test("a held key moves one cell per moveMs and stops on release", () => {
+test("a held key runs at a cell per moveMs, and letting go stops soon", () => {
     const world = createWorld();
     const robot = createRobot();
     press(robot, "right");
+    update(robot, world, 200);
+    const from = robot.x;
     update(robot, world, config.upgrades.motors[0] * 3);
-    assert.equal(robot.column, 35);
+    assert.ok(Math.abs(robot.x - from - 3) < 0.01);
 
     release(robot, "right");
-    update(robot, world, config.upgrades.motors[0] * 3);
-    assert.equal(robot.column, 35);
-});
-
-test("a tap during a move is remembered", () => {
-    const world = createWorld();
-    const robot = createRobot();
-    press(robot, "right");
-    update(robot, world, config.upgrades.motors[0] / 2);
-    press(robot, "left");
-    release(robot, "left");
-    release(robot, "right");
-    update(robot, world, config.upgrades.motors[0] / 2);
-    assert.equal(robot.column, 33);
-
-    update(robot, world, config.upgrades.motors[0]);
-    assert.equal(robot.column, 32);
+    const stop = robot.x;
+    update(robot, world, 1000);
+    assert.ok(robot.x > stop && robot.x < stop + 0.5);
 });
 
 test("the robot stays inside the map", () => {
     const world = createWorld();
     const robot = createRobot();
-    press(robot, "up");
-    update(robot, world, 1000);
-    assert.equal(robot.row, 0);
-
     press(robot, "left");
     update(robot, world, config.upgrades.motors[0] * 100);
     assert.equal(robot.column, 0);

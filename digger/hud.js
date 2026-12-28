@@ -1,107 +1,265 @@
-// The top bar and the upgrade panel. PixiJS comes from the page as the global PIXI. Nothing here
-// touches it until createHud runs.
+// The top bar, the base and pause panels and the messages. PixiJS comes from the page as the
+// global PIXI. Nothing here touches it until createHud runs.
 import { config } from "./config.js";
 import { stats } from "./robot.js";
-import { canShop, tracks, upgradeCost } from "./shop.js";
+import {
+    baseRows, canShop, pauseRows, repairOffer, rescueFee, tracks, upgradeCost
+} from "./shop.js";
 
-const names = { motors: "Motors", drill: "Drill", cargo: "Cargo" };
-const units = { motors: "ms/cell", drill: "ms/hit", cargo: "gems" };
+const names = {
+    repair: "Repair", motors: "Motors", drill: "Drill", cargo: "Cargo", hull: "Hull",
+    shocks: "Shock absorbers", jump: "Jump", lamp: "Lamp", shield: "Heat shield",
+    kit: "Repair kit", charge: "Charge",
+    continue: "Continue", rescue: "Call rescue", newWorld: "New world"
+};
+// What the values of each upgrade count.
+const units = {
+    motors: "ms per cell", drill: "ms per hit", cargo: "gems", hull: "points",
+    shocks: "cells of safe fall", jump: "cells high", lamp: "sight", shield: "per s on hot rock"
+};
+const itemEffects = {
+    kit: `+${config.items.kit.repair} hull · R`,
+    charge: "blows up rock · C"
+};
 
 const white = 0xffffff;
-const grey = 0x888888;
+const grey = 0x8c8c8c;
 const red = 0xff4444;
+const green = 0x3fa34d;
 
-const panelWidth = 480;
-const rowHeight = 30;
-const firstRow = 10;   // inside the panel
-const panelHeight = firstRow * 2 + rowHeight * tracks.length + 24;
+const lowHull = 0.3;        // share of the hull below which its bar turns red
+const messageMs = 3000;
+const fadeMs = 900;         // the end of messageMs, spent fading
+const hullWidth = 110;
+
+const panelWidth = 580;
+const rowHeight = 28;
+const sectionGap = 8;       // between repair, upgrades and items
+const padding = 8;
+
+// Where a row of the base menu starts, inside the panel.
+function rowY(n) {
+    return padding + n * rowHeight + sectionGap * ((n > 0) + (n > tracks.length));
+}
+
+// What a row of the base menu says, and whether Enter would buy anything.
+function describe(robot, row) {
+    if (row === "repair") {
+        const { missing, points, price } = repairOffer(robot);
+        const partial = points > 0 && points < missing;
+        return {
+            level: `${robot.hull}/${stats(robot).maxHull}`,
+            effect: !missing ? "nothing to repair" : partial ? `+${points} of ${missing} hull` : `+${missing} hull`,
+            price: !missing ? "-" : points ? price : missing * config.repairPrice,
+            open: points > 0
+        };
+    }
+    if (tracks.includes(row)) {
+        const level = robot.upgrades[row];
+        const values = config.upgrades[row];
+        const cost = upgradeCost(robot, row);
+        const show = value => Array.isArray(value) ? value.join("/") : value;
+        let effect = cost === null
+            ? `${show(values[level])} ${units[row]}`
+            : `${show(values[level])} → ${show(values[level + 1])} ${units[row]}`;
+        if (row === "drill" && level + 1 === config.obsidianDrillLevel) effect += ", cuts obsidian";
+        return {
+            level: `level ${level}/${values.length - 1}`,
+            effect,
+            price: cost ?? "max",
+            open: cost !== null && robot.money >= cost
+        };
+    }
+    const { price, max } = config.items[row];
+    const count = robot.items[row];
+    return {
+        level: `${count}/${max}`,
+        effect: itemEffects[row],
+        price: count < max ? price : "full",
+        open: count < max && robot.money >= price
+    };
+}
 
 export function createHud(app) {
-    function label(parent, x, y, fontSize = 18) {
-        const text = new PIXI.Text({ text: "", style: { fill: white, fontSize, fontFamily: "sans-serif" } });
+    function label(parent, x, y, fontSize = 16, outlined = false) {
+        const style = { fill: white, fontSize, fontFamily: "sans-serif" };
+        if (outlined) style.stroke = { color: config.colors.outline, width: 4 };
+        const text = new PIXI.Text({ text: "", style });
         text.position.set(x, y);
         parent.addChild(text);
         return text;
     }
 
+    function container(parent, x = 0, y = 0) {
+        const node = new PIXI.Container();
+        node.position.set(x, y);
+        parent.addChild(node);
+        return node;
+    }
+
+    // The framed background of a panel, with the bar that marks the chosen row.
+    function frame(panel, width, height, barHeight) {
+        const back = new PIXI.Graphics()
+            .roundRect(0, 0, width, height, 8)
+            .fill({ color: config.colors.hud, alpha: 0.93 })
+            .stroke({ width: 2, color: config.colors.base });
+        const highlight = new PIXI.Graphics()
+            .rect(6, 0, width - 12, barHeight)
+            .fill({ color: config.colors.base, alpha: 0.45 });
+        panel.addChild(back, highlight);
+        return highlight;
+    }
+
+    // The top bar.
     const bar = new PIXI.Graphics()
         .rect(0, 0, config.viewWidth, config.hudHeight)
         .fill(config.colors.hud);
     app.stage.addChild(bar);
-    const money = label(app.stage, 12, 5);
-    const cargo = label(app.stage, 140, 5);
-    const depth = label(app.stage, 260, 5);
+    const money = label(app.stage, 10, 6);
+    label(app.stage, 128, 6).text = "Hull";
+    const gauge = new PIXI.Graphics().rect(0, 0, hullWidth, 18).fill(0x3a3a3a);
+    const gaugeFill = new PIXI.Graphics().rect(0, 0, hullWidth, 18).fill(white);
+    gauge.position.set(166, 7);
+    gaugeFill.position.set(166, 7);
+    app.stage.addChild(gauge, gaugeFill);
+    const hull = label(app.stage, 166 + hullWidth / 2, 8, 13, true);
+    hull.anchor.set(0.5, 0);
+    const lives = label(app.stage, 290, 6);
+    const cargo = label(app.stage, 360, 6);
+    const kits = label(app.stage, 472, 6);
+    const charges = label(app.stage, 534, 6);
+    const depth = label(app.stage, config.viewWidth - 10, 7, 15);
+    depth.anchor.set(1, 0);
 
-    // Prices and keys, in the bar so that they hide nothing of the view.
-    const offer = label(app.stage, config.viewWidth - 12, 7, 14);
-    offer.anchor.set(1, 0);
-
-    // Under the first row of the view, where the robot is while at the base.
-    const panel = new PIXI.Container();
-    panel.position.set((config.viewWidth - panelWidth) / 2, config.hudHeight + config.cellSize + 8);
-    app.stage.addChild(panel);
-    const back = new PIXI.Graphics()
-        .roundRect(0, 0, panelWidth, panelHeight, 8)
-        .fill({ color: config.colors.hud, alpha: 0.92 })
-        .stroke({ width: 2, color: config.colors.base });
-    const highlight = new PIXI.Graphics()
-        .rect(6, 0, panelWidth - 12, rowHeight)
-        .fill(config.colors.base);
-    panel.addChild(back, highlight);
-
-    const rows = tracks.map((track, n) => {
-        const y = firstRow + n * rowHeight + 5;
-        const row = {
-            name: label(panel, 18, y, 16),
-            level: label(panel, 100, y, 16),
-            value: label(panel, 200, y, 16),
-            price: label(panel, panelWidth - 18, y, 16)
-        };
-        row.name.text = names[track];
-        row.price.anchor.set(1, 0);
-        return row;
-    });
-    const hint = label(panel, panelWidth / 2, firstRow + rowHeight * tracks.length + 8, 13);
+    // At the bottom of the view, away from the robot.
+    const hint = label(app.stage, config.viewWidth / 2, config.hudHeight + config.viewHeight - 28, 15, true);
     hint.anchor.set(0.5, 0);
-    hint.tint = grey;
-    hint.text = "Up/Down: choose · Enter: buy · Esc: close";
+    hint.text = "Enter: base menu";
 
-    function price(robot, track) {
-        return upgradeCost(robot, track) ?? "max";
+    // The base menu, under the first row of the view, where the robot is while at the base.
+    const baseHeight = rowY(baseRows.length - 1) + rowHeight + 30;
+    const basePanel = container(app.stage,
+        (config.viewWidth - panelWidth) / 2, config.hudHeight + 2 * config.cellSize + 8);
+    const baseHighlight = frame(basePanel, panelWidth, baseHeight, rowHeight);
+    const baseTexts = baseRows.map((row, n) => {
+        const y = rowY(n) + 4;
+        const texts = {
+            name: label(basePanel, 18, y),
+            level: label(basePanel, 160, y, 14),
+            effect: label(basePanel, 245, y, 14),
+            price: label(basePanel, panelWidth - 18, y)
+        };
+        texts.name.text = names[row];
+        texts.price.anchor.set(1, 0);
+        return texts;
+    });
+    const keys = label(basePanel, panelWidth / 2, baseHeight - 24, 13);
+    keys.anchor.set(0.5, 0);
+    keys.tint = grey;
+    keys.text = "Up/Down: choose · Enter: buy · Left/Right: drive off · Esc: close";
+
+    // Below the robot and clear of the base menu.
+    const message = label(app.stage, config.viewWidth / 2, config.hudHeight + config.viewHeight - 90, 20, true);
+    message.anchor.set(0.5);
+    message.visible = false;
+    let messageEnd = 0;
+
+    // The pause menu, over a dimmed view.
+    const pause = container(app.stage);
+    const shade = new PIXI.Graphics()
+        .rect(0, config.hudHeight, config.viewWidth, config.viewHeight)
+        .fill({ color: 0x000000, alpha: 0.55 });
+    pause.addChild(shade);
+    const pauseWidth = 440;
+    const pauseRow = 36;
+    const pauseTop = 50;   // first row, inside the panel
+    const pauseHeight = pauseTop + pauseRow * pauseRows.length + 36;
+    const pausePanel = container(pause,
+        (config.viewWidth - pauseWidth) / 2, config.hudHeight + (config.viewHeight - pauseHeight) / 2);
+    const pauseHighlight = frame(pausePanel, pauseWidth, pauseHeight, pauseRow);
+    const title = label(pausePanel, pauseWidth / 2, 12, 22);
+    title.anchor.set(0.5, 0);
+    title.text = "Paused";
+    const notes = pauseRows.map((row, n) => {
+        const y = pauseTop + n * pauseRow + 8;
+        label(pausePanel, 18, y, 17).text = names[row];
+        const note = label(pausePanel, pauseWidth - 18, y + 2, 13);
+        note.anchor.set(1, 0);
+        return note;
+    });
+    notes[pauseRows.indexOf("newWorld")].text = "map, money and upgrades are lost";
+    const pauseKeys = label(pausePanel, pauseWidth / 2, pauseHeight - 24, 13);
+    pauseKeys.anchor.set(0.5, 0);
+    pauseKeys.tint = grey;
+    pauseKeys.text = "Up/Down: choose · Enter: select · Esc: continue";
+
+    function drawBar(robot) {
+        const { maxHull, cargoSize } = stats(robot);
+        money.text = `Money ${robot.money}`;
+        const share = Math.min(1, Math.max(0, robot.hull / maxHull));
+        gaugeFill.scale.x = share;
+        gaugeFill.tint = share <= lowHull ? red : green;
+        hull.text = `${robot.hull}/${maxHull}`;
+        lives.text = `Lives ${robot.lives}`;
+        cargo.text = `Cargo ${robot.cargo.length}/${cargoSize}`;
+        const blink = robot.flashMs > 0 && Math.floor(performance.now() / 150) % 2 === 0;
+        cargo.tint = blink ? red : white;
+        kits.text = `Kits ${robot.items.kit}`;
+        charges.text = `Charges ${robot.items.charge}`;
+        depth.text = `Depth ${robot.row} · Record ${robot.record}`;
     }
 
-    function drawPanel(robot, shop) {
-        highlight.position.y = firstRow + shop.choice * rowHeight;
-        tracks.forEach((track, n) => {
-            const row = rows[n];
-            const level = robot.upgrades[track];
-            const values = config.upgrades[track];
-            const cost = upgradeCost(robot, track);
-            row.level.text = `level ${level}/${values.length - 1}`;
-            row.value.text = cost === null
-                ? `${values[level]} ${units[track]}`
-                : `${values[level]} → ${values[level + 1]} ${units[track]}`;
-            row.price.text = String(price(robot, track));
-            row.price.tint = cost !== null && robot.money < cost ? grey : white;
+    function drawBase(robot, choice) {
+        baseHighlight.position.y = rowY(choice);
+        baseRows.forEach((row, n) => {
+            const texts = baseTexts[n];
+            const { level, effect, price, open } = describe(robot, row);
+            texts.level.text = level;
+            texts.effect.text = effect;
+            texts.price.text = String(price);
+            for (const text of Object.values(texts)) text.tint = open ? white : grey;
         });
     }
 
+    function drawPause(robot, choice) {
+        pauseHighlight.position.y = pauseTop + choice * pauseRow;
+        notes[pauseRows.indexOf("rescue")].text = `fee ${rescueFee(robot)}, the cargo is lost`;
+    }
+
+    // The words for an event worth telling, or nothing.
+    function words(event) {
+        switch (event.type) {
+            case "zone":
+                return event.bonus ? `${event.name}: bonus ${event.bonus}` : event.name;
+            case "rescued":
+                return `${event.wrecked ? "Wrecked! " : ""}Rescued for ${event.fee}. The cargo is lost.`;
+            case "wrecked":
+                return "Wrecked!";
+            case "blocked":
+                return `Obsidian needs drill level ${config.obsidianDrillLevel}`;
+        }
+    }
+
     return {
-        draw(robot, shop) {
-            money.text = `Money ${robot.money}`;
-            cargo.text = `Cargo ${robot.cargo.length}/${stats(robot).cargoSize}`;
-            depth.text = `Depth ${robot.row}`;
-            const blink = robot.flashMs > 0 && Math.floor(performance.now() / 150) % 2 === 0;
-            cargo.tint = blink ? red : white;
+        draw(robot, menu) {
+            drawBar(robot);
+            hint.visible = canShop(robot) && !menu.open;
 
-            offer.visible = canShop(robot) && !shop.open;
-            if (offer.visible) {
-                const prices = tracks.map((track, n) => `${n + 1} ${names[track]} ${price(robot, track)}`);
-                offer.text = [...prices, "Enter: menu"].join("  ·  ");
-            }
+            basePanel.visible = menu.open === "base";
+            if (basePanel.visible) drawBase(robot, menu.choice);
+            pause.visible = menu.open === "pause";
+            if (pause.visible) drawPause(robot, menu.choice);
 
-            panel.visible = shop.open;
-            if (shop.open) drawPanel(robot, shop);
+            const left = messageEnd - performance.now();
+            message.visible = left > 0;
+            message.alpha = Math.min(1, Math.max(0, left / fadeMs));
+        },
+        // What just happened, as robot.js tells it. The latest message replaces the one before.
+        notify(event) {
+            const text = words(event);
+            if (!text) return;
+            message.text = text;
+            messageEnd = performance.now() + messageMs;
         }
     };
 }

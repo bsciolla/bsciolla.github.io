@@ -1,21 +1,35 @@
-// The parts fit together: the same imports as main.js (linking fails if one is missing), and a
-// generated map that survives the fluids and a save.
+// The parts fit together: the same imports as main.js (linking fails if one is missing), generated
+// maps that survive the fluids and a save, and the whole game played with random keys.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRobot, occupiedCells, update } from "../digger/robot.js";
-import { reveal } from "../digger/fog.js";
+import { config } from "../digger/config.js";
+import {
+    createRobot, occupiedCells, place, placeCharge, press, release, stats, update, useKit
+} from "../digger/robot.js";
+import { look } from "../digger/fog.js";
 import { generateWorld } from "../digger/generate.js";
 import { createFluids, stepFluids, updateFluids, wake, wakeAll } from "../digger/fluids.js";
-import { closeIfAway, createShop, shopKey } from "../digger/shop.js";
+import { createHazards, notice, updateHazards } from "../digger/hazards.js";
+import { closeIfAway, createMenu, menuKey, repairAll } from "../digger/shop.js";
 import { clearSave, loadGame, saveGame } from "../digger/save.js";
 import { createRenderer } from "../digger/render.js";
 import { createHud } from "../digger/hud.js";
-import { EMPTY, FLOOR, SAND, WATER } from "../digger/world.js";
+import { EMPTY, FLOOR, SAND, WATER, createWorld, isSolid } from "../digger/world.js";
+import { createRng } from "../digger/rng.js";
 
 const count = (world, kind) => world.fluid.filter(value => value === kind).length;
 
 function settle(fluids, world, occupied) {
     for (let step = 0; step < 2000 && fluids.active.size; step++) stepFluids(fluids, world, occupied);
+}
+
+function memory() {
+    const kept = new Map();
+    return {
+        getItem: key => kept.get(key) ?? null,
+        setItem: (key, value) => kept.set(key, value),
+        removeItem: key => kept.delete(key)
+    };
 }
 
 test("a new map is perfectly still until it is dug into", () => {
@@ -51,19 +65,88 @@ test("opening up every pocket moves the fluids without losing a cell", () => {
 test("a generated game survives a save", () => {
     const world = generateWorld(7);
     const robot = createRobot();
-    reveal(world, robot.column, robot.row);
-    const kept = new Map();
-    const storage = {
-        getItem: key => kept.get(key) ?? null,
-        setItem: (key, value) => kept.set(key, value),
-        removeItem: key => kept.delete(key)
-    };
+    look(world, robot.column, robot.row, 4, 8);
+    const storage = memory();
     saveGame(storage, world, robot);
     const loaded = loadGame(storage);
-    for (const name of ["rock", "gem", "fluid", "hitsNeeded", "hitsDone", "revealed"]) {
+    for (const name of ["rock", "gem", "fluid", "hitsDone", "revealed"]) {
         assert.deepEqual(loaded.world[name], world[name], name);
     }
     assert.equal(loaded.robot.column, robot.column);
     clearSave(storage);
     assert.equal(loadGame(storage), null);
+});
+
+// Random keys, and now and then a jump elsewhere in the map so that the deep hazards get visited.
+// The loop is main.js's, without the screen.
+test("random play breaks none of the rules", () => {
+    const seen = new Set();
+    for (const seed of [11, 12, 13, 14, 15, 16, 17, 18]) {
+        const random = createRng(seed);
+        const pick = list => list[Math.floor(random() * list.length)];
+        const world = generateWorld(seed);
+        const robot = createRobot();
+        const fluids = createFluids();
+        const hazards = createHazards();
+        const menu = createMenu();
+        const storage = memory();
+        const open = [];
+        for (let index = world.columns; index < world.rock.length; index++) {
+            if (!isSolid(world, index)) open.push(index);
+        }
+        Object.assign(robot, { money: 100000, items: { kit: 3, charge: 5 } });
+
+        for (let frame = 0; frame < 15000; frame++) {
+            if (frame % 900 === 450) {
+                const index = pick(open.filter(cell => !isSolid(world, cell)));
+                place(robot, index % world.columns, Math.floor(index / world.columns));
+                robot.upgrades.drill = 5;
+                robot.items.charge = 5;
+            }
+            if (random() < 0.08) press(robot, pick(["up", "down", "down", "left", "right"]));
+            if (random() < 0.05) release(robot, pick(["up", "down", "left", "right"]));
+            if (random() < 0.02) robot.grip = !robot.grip;
+            if (random() < 0.004) placeCharge(robot, world);
+            if (random() < 0.002) useKit(robot) || repairAll(robot);
+            if (random() < 0.01) menuKey(menu, robot, pick(["Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft"]));
+            if (menu.open === "pause") menu.open = null;
+
+            const ms = pick([8, 16, 33, 100]);
+            update(robot, world, ms);
+            updateHazards(hazards, world, ms, robot);
+            for (let i = 0; i < robot.events.length; i++) {
+                const event = robot.events[i];
+                seen.add(event.cause ? `${event.type}:${event.cause}` : event.type);
+                if (event.type === "opened") wake(fluids, world, event.index);
+                notice(hazards, world, event);
+            }
+            robot.events.length = 0;
+            updateFluids(fluids, world, ms, occupiedCells(robot, world));
+            look(world, robot.column, robot.row, stats(robot).near, stats(robot).far);
+            closeIfAway(menu, robot);
+
+            assert.ok(occupiedCells(robot, world).every(index => !isSolid(world, index)),
+                `seed ${seed} frame ${frame}: inside a solid cell`);
+            assert.ok(Number.isFinite(robot.x + robot.y + robot.vx + robot.vy));
+            assert.ok(robot.hull > 0 && robot.hull <= stats(robot).maxHull, `hull ${robot.hull}`);
+            assert.ok(robot.lives >= 1 && robot.money >= 0 && robot.cargo.length <= stats(robot).cargoSize);
+            if (frame % 3000 === 2999) {
+                saveGame(storage, world, robot);
+                assert.ok(loadGame(storage), `seed ${seed} frame ${frame}: the save can't be loaded`);
+            }
+        }
+        const bottom = createWorld(seed).rock.length - world.columns;
+        assert.ok(world.rock.slice(bottom).every(rock => rock === FLOOR));
+    }
+    // The run went far enough to mean something.
+    for (const happening of ["broke", "landed", "washed", "rescued", "exploded:charge", "exploded:gas",
+        "hurt:charge", "hurt:fall", "hurt:gas", "hurt:heat", "hurt:rubble"]) {
+        assert.ok(seen.has(happening), happening);
+    }
+});
+
+test("main.js's screen modules load without a screen", () => {
+    assert.equal(typeof createRenderer, "function");
+    assert.equal(typeof createHud, "function");
+    assert.equal(config.lives, 3);
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { EMPTY, cellIndex, createWorld } from "../digger/world.js";
-import { createRobot, press, release, update } from "../digger/robot.js";
+import { createRobot, place, press, release, update } from "../digger/robot.js";
 
 const AMETHYST = 2;
 
@@ -10,10 +10,9 @@ const AMETHYST = 2;
 function setup(gem) {
     const world = createWorld(1);
     const robot = createRobot();
-    robot.column = 10;
+    place(robot, 10, 0);
     const below = cellIndex(world, robot.column, 1);
     world.gem[below] = gem;
-    world.hitsNeeded[below] = 1;
     return { world, robot, below };
 }
 
@@ -49,10 +48,11 @@ test("with full cargo a gem cell refuses, plain rock still breaks", () => {
 test("entering the base sells the cargo", () => {
     const world = createWorld(1);
     const robot = createRobot();
-    robot.column = config.baseFirstColumn - 1;
+    place(robot, config.baseFirstColumn - 1, 0);
+    update(robot, world, 16);
     robot.cargo = [1, 5];   // quartz and diamond
     press(robot, "right");
-    update(robot, world, config.upgrades.motors[0]);
+    update(robot, world, 2 * config.upgrades.motors[0]);
     assert.equal(robot.money, 185);
     assert.deepEqual(robot.cargo, []);
 });

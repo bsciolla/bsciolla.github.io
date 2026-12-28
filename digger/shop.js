@@ -1,67 +1,128 @@
-// Buying upgrades at the base. No PixiJS: hud.js draws the panel.
+// What money buys, and the keys of the base and pause menus. No PixiJS: hud.js draws the panels.
 import { config } from "./config.js";
+import { stats } from "./robot.js";
 import { isBase } from "./world.js";
 
-export const tracks = ["motors", "drill", "cargo"];
+export const tracks = ["motors", "drill", "cargo", "hull", "shocks", "jump", "lamp", "shield"];
 
-// The shop only serves a robot standing still on a base cell.
+// The rows of the two menus, from the top.
+export const baseRows = ["repair", ...tracks, ...Object.keys(config.items)];
+export const pauseRows = ["continue", "rescue", "newWorld"];
+
+// The base only serves a robot standing on it.
 export function canShop(robot) {
-    return isBase(robot.column, robot.row) && !robot.move;
+    return isBase(robot.column, robot.row) && robot.standing;
 }
 
 // Price of the next level, or null when the track is maxed.
 export function upgradeCost(robot, track) {
-    return config.upgradeCosts[robot.upgrades[track]] ?? null;
+    const levels = config.upgrades[track].length - 1;
+    const costs = levels === config.shortUpgradeCosts.length ? config.shortUpgradeCosts : config.upgradeCosts;
+    return costs[robot.upgrades[track]] ?? null;
 }
 
 export function buy(robot, track) {
     const cost = upgradeCost(robot, track);
     if (!canShop(robot) || cost === null || robot.money < cost) return false;
+    const { maxHull } = stats(robot);
     robot.money -= cost;
     robot.upgrades[track]++;
+    robot.hull += stats(robot).maxHull - maxHull;   // a bigger hull comes with its new points
     return true;
 }
 
-export function createShop() {
-    return { open: false, choice: 0 };   // choice: position in tracks
+// A repair kit or a charge, to take away.
+export function buyItem(robot, kind) {
+    const { price, max } = config.items[kind];
+    if (!canShop(robot) || robot.items[kind] >= max || robot.money < price) return false;
+    robot.money -= price;
+    robot.items[kind]++;
+    return true;
 }
 
-// Handles a KeyboardEvent.key. True if the shop used it, so that it must not drive the robot.
-export function shopKey(shop, robot, key) {
-    if (!canShop(robot)) return false;
+// The hull points missing, those the money can restore, and what they cost.
+export function repairOffer(robot) {
+    const missing = Math.max(0, stats(robot).maxHull - robot.hull);
+    const points = Math.min(missing, Math.floor(robot.money / config.repairPrice));
+    return { missing, points, price: points * config.repairPrice };
+}
 
-    const shortcut = ["1", "2", "3"].indexOf(key);
-    if (shortcut >= 0) {
-        buy(robot, tracks[shortcut]);
-        return true;
+// True if some hull was restored. It works while driving across the base too, so that R does not
+// spend a kit there.
+export function repairAll(robot) {
+    const { points, price } = repairOffer(robot);
+    if (!isBase(robot.column, robot.row) || points <= 0) return false;
+    robot.money -= price;
+    robot.hull += points;
+    return true;
+}
+
+// What calling a rescue from here would cost; robot.js takes it.
+export function rescueFee(robot) {
+    return Math.min(robot.money, config.rescueFee + robot.row);
+}
+
+export function createMenu() {
+    return { open: null, choice: 0 };   // open: null, "base" or "pause"; choice: position in its rows
+}
+
+// Handles a KeyboardEvent.key. `used` keys must not drive the robot; `action`, "rescue" or
+// "newWorld", is for the caller to carry out.
+export function menuKey(menu, robot, key) {
+    closeIfAway(menu, robot);
+    if (key === "Escape") {
+        menu.open = menu.open ? null : "pause";
+        menu.choice = 0;
+        return { used: true };
     }
-    if (!shop.open) {
-        if (key !== "Enter") return false;
-        shop.open = true;
-        return true;
-    }
+    if (menu.open === "pause") return pauseKey(menu, key);
+    if (menu.open === "base") return { used: baseKey(menu, robot, key) };
+
+    if (key !== "Enter" || !canShop(robot)) return { used: false };
+    menu.open = "base";
+    menu.choice = 0;
+    return { used: true };
+}
+
+export function closeIfAway(menu, robot) {
+    if (menu.open === "base" && !canShop(robot)) menu.open = null;
+}
+
+// Up and down go round the rows.
+function moveChoice(menu, key, count) {
+    menu.choice = (menu.choice + (key === "ArrowUp" ? count - 1 : 1)) % count;
+}
+
+// The game is paused: no key reaches the robot.
+function pauseKey(menu, key) {
+    if (key === "ArrowUp" || key === "ArrowDown") moveChoice(menu, key, pauseRows.length);
+    if (key !== "Enter") return { used: true };
+
+    const row = pauseRows[menu.choice];
+    // A new world is confirmed first: the menu stays, for whoever says no.
+    if (row !== "newWorld") menu.open = null;
+    return row === "continue" ? { used: true } : { used: true, action: row };
+}
+
+// True if the base menu used the key.
+function baseKey(menu, robot, key) {
     switch (key) {
         case "ArrowUp":
-            shop.choice = (shop.choice + tracks.length - 1) % tracks.length;
-            return true;
         case "ArrowDown":
-            shop.choice = (shop.choice + 1) % tracks.length;
+            moveChoice(menu, key, baseRows.length);
             return true;
-        case "Enter":
-            buy(robot, tracks[shop.choice]);
+        case "Enter": {
+            const row = baseRows[menu.choice];
+            if (row === "repair") repairAll(robot);
+            else if (tracks.includes(row)) buy(robot, row);
+            else buyItem(robot, row);
             return true;
-        case "Escape":
-            shop.open = false;
-            return true;
+        }
         case "ArrowLeft":
         case "ArrowRight":
-            shop.open = false;   // and the robot drives off
+            menu.open = null;   // and the robot walks off
             return false;
         default:
             return false;
     }
-}
-
-export function closeIfAway(shop, robot) {
-    if (!canShop(robot)) shop.open = false;
 }

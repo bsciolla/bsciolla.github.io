@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<rect x="0" y="0" width="48" height="48" fill="#b4ddf0"/>
+<polygon points="-9,-3 7,-8 13,4 2,12 -7,9" fill="#d9f2fc" opacity="0.85"/>
+<polygon points="-9,45 7,40 13,52 2,60 -7,57" fill="#d9f2fc" opacity="0.85"/>
+<polygon points="39,-3 55,-8 61,4 50,12 41,9" fill="#d9f2fc" opacity="0.85"/>
+<polygon points="39,45 55,40 61,52 50,60 41,57" fill="#d9f2fc" opacity="0.85"/>
+<polygon points="17,-7 33,-4 29,6 20,9" fill="#8cc3e2" opacity="0.55"/>
+<polygon points="17,41 33,44 29,54 20,57" fill="#8cc3e2" opacity="0.55"/>
+<polygon points="-8,17 6,13 9,28 -3,34" fill="#90c7e4" opacity="0.55"/>
+<polygon points="40,17 54,13 57,28 45,34" fill="#90c7e4" opacity="0.55"/>
+<polygon points="-14,-8 -1,-12 2,1 -9,5" fill="#e4f7fe" opacity="0.7"/>
+<polygon points="-14,40 -1,36 2,49 -9,53" fill="#e4f7fe" opacity="0.7"/>
+<polygon points="34,-8 47,-12 50,1 39,5" fill="#e4f7fe" opacity="0.7"/>
+<polygon points="34,40 47,36 50,49 39,53" fill="#e4f7fe" opacity="0.7"/>
+<polygon points="9,-7 21,-4 17,8 6,4" fill="#a0d0ea" opacity="0.7"/>
+<polygon points="9,41 21,44 17,56 6,52" fill="#a0d0ea" opacity="0.7"/>
+<polygon points="-8.3,28.3 -2.3,32.6 2.6,31.7 5.5,35.5 11.8,37.4 12,36.6 6.3,34.5 3.2,30.3 -1.9,31.4 -7.9,27.7" fill="#3f86b4" opacity="0.75"/>
+<polygon points="39.7,28.3 45.7,32.6 50.6,31.7 53.5,35.5 59.8,37.4 60,36.6 54.3,34.5 51.2,30.3 46.1,31.4 40.1,27.7" fill="#3f86b4" opacity="0.75"/>
+<polygon points="-9.1,27.2 -3.1,31.5 1.8,30.6 4.7,34.4 10.9,36.2 11.1,35.8 5.3,33.6 2.2,29.4 -2.9,30.5 -8.9,26.8" fill="#ffffff" opacity="0.95"/>
+<polygon points="38.9,27.2 44.9,31.5 49.8,30.6 52.7,34.4 58.9,36.2 59.1,35.8 53.3,33.6 50.2,29.4 45.1,30.5 39.1,26.8" fill="#ffffff" opacity="0.95"/>
+<polygon points="20.1,2.1 25.6,-2.4 31.1,-8.9 30.9,-9.1 24.4,-3.6 19.9,1.9" fill="#ffffff" opacity="0.7"/>
+<polygon points="20.1,50.1 25.6,45.6 31.1,39.1 30.9,38.9 24.4,44.4 19.9,49.9" fill="#ffffff" opacity="0.7"/>
+<polygon points="11,9 30,13 22,26 7,21" fill="#96c9e5" opacity="0.65"/>
+<polygon points="10.9,9.4 29.9,13.4 30.1,12.6 11.1,8.6" fill="#f4fcff" opacity="0.75"/>
+<polygon points="22,26 30,13 41,30 29,39" fill="#d2eefb" opacity="0.9"/>
+<polygon points="22.4,26.2 30.4,13.2 29.6,12.8 21.6,25.8" fill="#f4fcff" opacity="0.75"/>
+<polygon points="7,21 22,26 14,39" fill="#c4e8f9" opacity="0.8"/>
+<polygon points="6.9,21.4 21.9,26.4 22.1,25.6 7.1,20.6" fill="#f4fcff" opacity="0.75"/>
+<polygon points="27,23 40,10 43,10 30,23" fill="#ffffff" opacity="0.62"/>
+<polygon points="33,24 41,16 42.2,16 34.2,24" fill="#ffffff" opacity="0.62"/>
+<polygon points="8,36 15,29 16.6,29 9.6,36" fill="#ffffff" opacity="0.62"/>
+<polygon points="5.7,12.4 12.5,15.5 17.4,23.6 26.4,26.6 30.4,34.6 39.5,37.5 44.6,45.2 45.2,44.8 40.3,36.5 31.4,33.4 27.4,25.4 18.4,22.4 13.3,14.5 6.1,11.6" fill="#3f86b4" opacity="0.75"/>
+<polygon points="4.9,11.2 11.7,14.4 16.6,22.5 25.5,25.5 29.6,33.5 38.7,36.4 43.8,44.1 44.2,43.9 39.3,35.6 30.4,32.5 26.5,24.5 17.4,21.5 12.3,13.6 5.1,10.8" fill="#ffffff" opacity="0.95"/>
+<polygon points="17.6,22.8 13.5,29.6 7.7,32.6 8.1,33.4 14.3,30.4 18.2,23.2" fill="#3f86b4" opacity="0.75"/>
+<polygon points="16.8,21.9 12.7,28.7 6.9,31.8 7.1,32.2 13.3,29.3 17.2,22.1" fill="#ffffff" opacity="0.95"/>
+<polygon points="27.2,26.3 33.4,20.3 34.4,14.3 39.1,10.3 38.7,9.7 33.4,13.7 32.4,19.7 26.6,25.7" fill="#3f86b4" opacity="0.75"/>
+<polygon points="26.1,25.1 32.4,19.2 33.4,13.2 38.1,9.2 37.9,8.8 32.6,12.8 31.6,18.8 25.9,24.9" fill="#ffffff" opacity="0.95"/>
+<polygon points="15,3.4 15.8,6.2 18.6,7 15.8,7.8 15,10.6 14.2,7.8 11.4,7 14.2,6.2" fill="#ffffff"/>
+<ellipse cx="42" cy="20.4" rx="0.9" ry="0.9" fill="#4f94c0" opacity="0.65"/>
+<ellipse cx="42" cy="20" rx="0.9" ry="0.9" fill="#ffffff" opacity="0.9"/>
+<ellipse cx="21" cy="43.4" rx="0.8" ry="0.8" fill="#4f94c0" opacity="0.65"/>
+<ellipse cx="21" cy="43" rx="0.7" ry="0.7" fill="#ffffff" opacity="0.9"/>
+<ellipse cx="25" cy="6.4" rx="0.7" ry="0.7" fill="#4f94c0" opacity="0.65"/>
+<ellipse cx="25" cy="6" rx="0.6" ry="0.6" fill="#ffffff" opacity="0.9"/>
+</svg>

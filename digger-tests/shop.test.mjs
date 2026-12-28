@@ -1,102 +1,232 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
-import { createRobot } from "../digger/robot.js";
-import { buy, closeIfAway, createShop, shopKey, tracks, upgradeCost } from "../digger/shop.js";
+import { createRobot, rescue, stats } from "../digger/robot.js";
+import { createWorld } from "../digger/world.js";
+import {
+    baseRows, buy, buyItem, closeIfAway, createMenu, menuKey, pauseRows, repairAll, rescueFee, tracks,
+    upgradeCost
+} from "../digger/shop.js";
 
 // A new robot, on the base, with `money`.
 function setup(money = 10000) {
     const robot = createRobot();
     robot.money = money;
-    return { robot, shop: createShop() };
+    return { robot, menu: createMenu() };
 }
 
-const slide = { column: 0, row: 0, elapsed: 0, duration: 1 };
+const away = [{ row: 1 }, { column: 0 }, { column: config.baseLastColumn + 1 }, { standing: false }];
 
-test("each level has its price, and there is none past the last", () => {
-    const { robot } = setup();
-    for (const cost of config.upgradeCosts) {
-        assert.equal(upgradeCost(robot, "drill"), cost);
-        assert.equal(buy(robot, "drill"), true);
+// Opens the base menu and goes down to a row.
+function select(menu, robot, row) {
+    menu.open = null;
+    menuKey(menu, robot, "Enter");
+    while (baseRows[menu.choice] !== row) menuKey(menu, robot, "ArrowDown");
+}
+
+test("each level of each track has its price, and there is none past the last", () => {
+    for (const track of tracks) {
+        const levels = config.upgrades[track].length - 1;
+        const prices = levels === 2 ? config.shortUpgradeCosts : config.upgradeCosts;
+        assert.equal(prices.length, levels, track);
+
+        const { robot } = setup();
+        for (const cost of prices) {
+            assert.equal(upgradeCost(robot, track), cost, track);
+            assert.equal(buy(robot, track), true);
+        }
+        assert.equal(upgradeCost(robot, track), null);
+        assert.equal(buy(robot, track), false);
+        assert.equal(robot.upgrades[track], levels);
+        assert.equal(robot.money, 10000 - prices.reduce((sum, cost) => sum + cost));
     }
-    assert.equal(upgradeCost(robot, "drill"), null);
-    assert.equal(buy(robot, "drill"), false);
-    assert.equal(robot.upgrades.drill, 5);
-    assert.equal(robot.money, 10000 - 2660);
 });
 
 test("buying needs the money and a robot standing on the base", () => {
     const { robot } = setup(config.upgradeCosts[0] - 1);
     assert.equal(buy(robot, "motors"), false);
-
     robot.money = config.upgradeCosts[0];
-    robot.move = slide;
-    assert.equal(buy(robot, "motors"), false);
-    robot.move = null;
-    robot.row = 1;
-    assert.equal(buy(robot, "motors"), false);
-    robot.row = 0;
-    robot.column = config.baseLastColumn + 1;
-    assert.equal(buy(robot, "motors"), false);
+    for (const change of away) {
+        assert.equal(buy({ ...robot, ...change }, "motors"), false);
+    }
     robot.column = config.baseLastColumn;
     assert.equal(buy(robot, "motors"), true);
     assert.equal(robot.money, 0);
     assert.equal(robot.upgrades.motors, 1);
 });
 
-test("number keys buy their track, panel open or not", () => {
-    const { robot, shop } = setup();
-    for (const [n, track] of tracks.entries()) {
-        assert.equal(shopKey(shop, robot, String(n + 1)), true);
-        assert.equal(robot.upgrades[track], 1);
-    }
-    assert.equal(shop.open, false);
-    shopKey(shop, robot, "Enter");
-    shopKey(shop, robot, "1");
-    assert.equal(robot.upgrades.motors, 2);
+test("a bigger hull comes with its extra points, the damage staying", () => {
+    const { robot } = setup();
+    robot.hull = 70;
+    buy(robot, "hull");
+    assert.equal(stats(robot).maxHull, 120);
+    assert.equal(robot.hull, 90);
+    buy(robot, "cargo");
+    assert.equal(robot.hull, 90);
 });
 
-test("Enter opens the panel, then arrows choose and Enter buys", () => {
-    const { robot, shop } = setup();
-    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "Escape", "a"]) {
-        assert.equal(shopKey(shop, robot, key), false);
+test("items cost their price, up to as many as can be carried", () => {
+    for (const [kind, { price, max }] of Object.entries(config.items)) {
+        const { robot } = setup(price * (max + 1));
+        for (let n = 1; n <= max; n++) {
+            assert.equal(buyItem(robot, kind), true);
+            assert.equal(robot.items[kind], n);
+        }
+        assert.equal(buyItem(robot, kind), false);
+        assert.equal(robot.money, price);
+
+        robot.items[kind] = 0;
+        for (const change of away) assert.equal(buyItem({ ...robot, ...change }, kind), false);
+        robot.money = price - 1;
+        assert.equal(buyItem(robot, kind), false);
+        assert.equal(robot.items[kind], 0);
     }
-    assert.equal(shopKey(shop, robot, "Enter"), true);
-    assert.equal(shop.open, true);
+});
+
+test("repairs restore as much hull as the money allows", () => {
+    const { robot } = setup(100);
+    assert.equal(repairAll(robot), false, "nothing to repair");
+
+    robot.hull = 40;
+    assert.equal(repairAll(robot), true);
+    assert.equal(robot.hull, 100);
+    assert.equal(robot.money, 100 - 60 * config.repairPrice);
+
+    robot.hull = 10;
+    assert.equal(repairAll(robot), true);
+    assert.equal(robot.hull, 10 + 40 / config.repairPrice);
+    assert.equal(robot.money, 0);
+    assert.equal(repairAll(robot), false, "no money");
+
+    robot.money = 100;
+    for (const change of away.filter(change => change.standing !== false)) {
+        assert.equal(repairAll({ ...robot, ...change }), false);
+    }
+    assert.equal(robot.money, 100);
+    assert.equal(repairAll({ ...robot, standing: false }), true, "hopping on the base");
+});
+
+test("the rescue fee shown is the one taken", () => {
+    for (const [money, row] of [[500, 40], [10, 40], [0, 0]]) {
+        const { robot } = setup(money);
+        robot.row = row;
+        const fee = rescueFee(robot);
+        assert.equal(fee, Math.min(money, config.rescueFee + row));
+        rescue(robot, createWorld(1));
+        assert.equal(robot.money, money - fee);
+    }
+});
+
+test("Escape opens the pause menu anywhere, and closes whatever is open", () => {
+    for (const change of [{}, ...away]) {
+        const { robot, menu } = setup();
+        Object.assign(robot, change);
+        assert.deepEqual(menuKey(menu, robot, "Escape"), { used: true });
+        assert.equal(menu.open, "pause");
+        assert.deepEqual(menuKey(menu, robot, "Escape"), { used: true });
+        assert.equal(menu.open, null);
+    }
+    const { robot, menu } = setup();
+    menuKey(menu, robot, "Enter");
+    menuKey(menu, robot, "Escape");
+    assert.equal(menu.open, null);
+});
+
+test("the pause menu takes every key, and Enter picks a row", () => {
+    const { robot, menu } = setup();
+    menuKey(menu, robot, "Escape");
+    for (const key of ["ArrowLeft", "ArrowRight", "r", "c", "q", "a", " "]) {
+        assert.deepEqual(menuKey(menu, robot, key), { used: true });
+        assert.equal(menu.open, "pause");
+    }
+    assert.equal(pauseRows[menu.choice], "continue");
+    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true });
+    assert.equal(menu.open, null);
+
+    menuKey(menu, robot, "Escape");
+    menuKey(menu, robot, "ArrowDown");
+    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true, action: "rescue" });
+    assert.equal(menu.open, null);
+
+    // It comes back on Continue, and arrows go round.
+    menuKey(menu, robot, "Escape");
+    assert.equal(menu.choice, 0);
+    menuKey(menu, robot, "ArrowUp");
+    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true, action: "newWorld" });
+    assert.equal(menu.open, "pause", "still paused if the new world is not confirmed");
     assert.equal(robot.money, 10000);
-
-    assert.equal(shopKey(shop, robot, "ArrowUp"), true);
-    assert.equal(tracks[shop.choice], "cargo");
-    assert.equal(shopKey(shop, robot, "ArrowDown"), true);
-    assert.equal(shopKey(shop, robot, "ArrowDown"), true);
-    assert.equal(tracks[shop.choice], "drill");
-    assert.equal(shopKey(shop, robot, "Enter"), true);
-    assert.deepEqual(robot.upgrades, { motors: 0, drill: 1, cargo: 0 });
-    assert.equal(shop.open, true);
 });
 
-test("Escape closes the panel; left and right close it and still drive", () => {
-    const { robot, shop } = setup();
-    for (const [key, used] of [["Escape", true], ["ArrowLeft", false], ["ArrowRight", false]]) {
-        shopKey(shop, robot, "Enter");
-        assert.equal(shopKey(shop, robot, key), used);
-        assert.equal(shop.open, false);
+test("Enter opens the base menu, at the base only", () => {
+    const { robot, menu } = setup();
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "r", "c", "a"]) {
+        assert.deepEqual(menuKey(menu, robot, key), { used: false });
+        assert.equal(menu.open, null);
+    }
+    for (const change of away) {
+        assert.deepEqual(menuKey(menu, { ...robot, ...change }, "Enter"), { used: false });
+        assert.equal(menu.open, null);
+    }
+    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true });
+    assert.equal(menu.open, "base");
+    assert.equal(baseRows[menu.choice], "repair");
+    assert.equal(robot.money, 10000);
+});
+
+test("the base menu lists repair, the upgrades and the items, and Enter buys", () => {
+    assert.deepEqual(baseRows, ["repair", ...tracks, "kit", "charge"]);
+    const { robot, menu } = setup();
+    robot.hull = 50;
+    select(menu, robot, "repair");
+    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true });
+    assert.equal(robot.hull, 100);
+
+    for (const track of tracks) {
+        select(menu, robot, track);
+        assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true });
+        assert.equal(robot.upgrades[track], 1, track);
+    }
+    for (const kind of ["kit", "charge"]) {
+        select(menu, robot, kind);
+        menuKey(menu, robot, "Enter");
+        assert.equal(robot.items[kind], 1, kind);
+    }
+    assert.equal(menu.open, "base");
+
+    // Up from the first row is the last one.
+    menu.choice = 0;
+    menuKey(menu, robot, "ArrowUp");
+    assert.equal(baseRows[menu.choice], "charge");
+});
+
+test("left and right close the base menu and still drive; other keys pass through", () => {
+    for (const key of ["ArrowLeft", "ArrowRight"]) {
+        const { robot, menu } = setup();
+        menuKey(menu, robot, "Enter");
+        for (const other of ["r", "c", "q"]) {
+            assert.deepEqual(menuKey(menu, robot, other), { used: false });
+            assert.equal(menu.open, "base");
+        }
+        assert.deepEqual(menuKey(menu, robot, key), { used: false });
+        assert.equal(menu.open, null);
     }
 });
 
-test("away from the base or moving, the shop takes no key and closes", () => {
-    for (const change of [{ row: 1 }, { column: 0 }, { move: slide }]) {
-        const { robot, shop } = setup();
-        shopKey(shop, robot, "Enter");
-        closeIfAway(shop, robot);
-        assert.equal(shop.open, true);
+test("the base menu closes once the robot has left the base", () => {
+    for (const change of away) {
+        const { robot, menu } = setup();
+        menuKey(menu, robot, "Enter");
+        closeIfAway(menu, robot);
+        assert.equal(menu.open, "base");
 
         Object.assign(robot, change);
-        for (const key of ["1", "Enter", "ArrowUp", "Escape"]) {
-            assert.equal(shopKey(shop, robot, key), false);
-        }
-        assert.equal(robot.money, 10000);
-        closeIfAway(shop, robot);
-        assert.equal(shop.open, false);
+        closeIfAway(menu, robot);
+        assert.equal(menu.open, null);
     }
+    // The pause menu stays wherever the robot is.
+    const { robot, menu } = setup();
+    menuKey(menu, robot, "Escape");
+    robot.row = 20;
+    closeIfAway(menu, robot);
+    assert.equal(menu.open, "pause");
 });

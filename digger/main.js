@@ -1,9 +1,12 @@
 import { config } from "./config.js";
-import { createRobot, occupiedCells, press, release, releaseAll, update } from "./robot.js";
-import { reveal } from "./fog.js";
+import {
+    createRobot, occupiedCells, placeCharge, press, release, releaseAll, rescue, stats, update, useKit
+} from "./robot.js";
+import { look } from "./fog.js";
 import { generateWorld } from "./generate.js";
 import { createFluids, updateFluids, wake, wakeAll } from "./fluids.js";
-import { closeIfAway, createShop, shopKey } from "./shop.js";
+import { createHazards, notice, updateHazards } from "./hazards.js";
+import { closeIfAway, createMenu, menuKey, repairAll } from "./shop.js";
 import { clearSave, loadGame, saveGame } from "./save.js";
 import { createRenderer } from "./render.js";
 import { createHud } from "./hud.js";
@@ -26,7 +29,8 @@ async function start() {
     const robot = saved?.robot ?? createRobot();
     const fluids = createFluids();
     if (saved) wakeAll(fluids, world);
-    const shop = createShop();
+    const hazards = createHazards();
+    const menu = createMenu();
     const renderer = await createRenderer(document.getElementById("game"), world);
     const hud = createHud(renderer.app);   // after the renderer, so that it draws on top
 
@@ -37,55 +41,78 @@ async function start() {
     };
     if (!saved) save();   // so that a reload resumes this map
 
+    const newWorld = () => {
+        renderer.app.ticker.stop();   // or it could save the old world again before the reload
+        clearSave(storage);
+        location.reload();
+    };
+
     window.addEventListener("keydown", event => {
         // Leave browser shortcuts such as Alt+Left alone.
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         const direction = arrows[event.key];
-        if (direction) event.preventDefault();
+        if (direction || event.key === "Enter" || event.key === "Escape") event.preventDefault();
+        const letter = event.key.toLowerCase();
+        if (letter === "q" && !menu.open) robot.grip = true;   // Q on a French keyboard
         if (event.repeat) return;
 
-        const money = robot.money;
-        if (shopKey(shop, robot, event.key)) {
-            event.preventDefault();
+        const { money, hull } = robot;
+        const { used, action } = menuKey(menu, robot, event.key);
+        if (used) {
             releaseAll(robot);
-            if (robot.money !== money) save();
+            if (action === "rescue") rescue(robot, world);
+            else if (action === "newWorld") {
+                if (confirm("Start a new world? The map, your money and your upgrades will be lost.")) newWorld();
+            } else if (robot.money !== money || robot.hull !== hull) save();
         } else if (direction) {
             press(robot, direction);
+        } else if (letter === "r") {
+            if (repairAll(robot)) save();
+            else useKit(robot);
+        } else if (letter === "c") {
+            placeCharge(robot, world);
         }
     });
     window.addEventListener("keyup", event => {
         if (arrows[event.key]) release(robot, arrows[event.key]);
+        if (event.key.toLowerCase() === "q") robot.grip = false;
     });
     // Key releases are lost while the window is away.
     window.addEventListener("blur", () => releaseAll(robot));
 
-    document.getElementById("newWorld").addEventListener("click", event => {
-        event.currentTarget.blur();   // or Enter would click it again
-        releaseAll(robot);
-        if (!confirm("Start a new world? The map, your money and your upgrades will be lost.")) return;
-        renderer.app.ticker.stop();   // or it could save the old world again before the reload
-        clearSave(storage);
-        location.reload();
-    });
-
     renderer.app.ticker.add(ticker => {
-        const ms = ticker.deltaMS;
-        update(robot, world, ms);
-        for (const event of robot.events) {
+        const paused = menu.open === "pause";
+        const ms = paused ? 0 : ticker.deltaMS;
+
+        if (!paused) {
+            update(robot, world, ms);
+            updateHazards(hazards, world, ms, robot);
+        }
+        // Handling an event may add more: the loop picks them up too.
+        for (let i = 0; i < robot.events.length; i++) {
+            const event = robot.events[i];
+            if (event.type === "gameover") {
+                newWorld();
+                return;
+            }
             if (event.type === "opened") wake(fluids, world, event.index);
-            else if (event.type === "base") save();
-            else renderer.notify(event);
+            notice(hazards, world, event);
+            if (event.type === "base") save();
+            renderer.notify(event);
+            hud.notify(event);
         }
         robot.events.length = 0;
-        updateFluids(fluids, world, ms, occupiedCells(robot, world));
-        reveal(world, robot.column, robot.row);
-        closeIfAway(shop, robot);
+        if (!paused) updateFluids(fluids, world, ms, occupiedCells(robot, world));
+
+        const { near, far } = stats(robot);
+        look(world, robot.column, robot.row, near, far);
+        closeIfAway(menu, robot);
 
         sinceSave += ms;
         if (sinceSave >= config.saveEveryMs) save();
 
-        renderer.draw(robot, ms);
-        hud.draw(robot, shop);
+        renderer.draw(robot, ms, hazards);
+        hud.draw(robot, menu);
     });
 }
 

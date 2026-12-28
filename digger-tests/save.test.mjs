@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { config } from "../digger/config.js";
 import { createWorld } from "../digger/world.js";
-import { createRobot } from "../digger/robot.js";
+import { createRobot, place } from "../digger/robot.js";
 import { clearSave, loadGame, saveGame } from "../digger/save.js";
 
 function fakeStorage() {
@@ -14,22 +15,27 @@ function fakeStorage() {
     };
 }
 
-const grids = ["rock", "gem", "fluid", "hitsNeeded", "hitsDone", "revealed"];
+const grids = ["rock", "gem", "fluid", "hitsDone", "revealed"];
 
 test("a saved game comes back, without what was in progress", () => {
     const storage = fakeStorage();
     const world = createWorld(123456);
     world.rock[700] = 0;
+    world.rock[704] = config.rocks.length;
     world.gem[701] = 5;
     world.fluid[700] = 2;
-    world.hitsNeeded[702] = 33;
     world.hitsDone[702] = 7;
     world.revealed[703] = 1;
-    const robot = createRobot();
-    Object.assign(robot, { column: 12, row: 40, facing: "left", cargo: [1, 5, 2], money: 345, waterMs: 1234.5 });
-    robot.upgrades = { motors: 1, drill: 2, cargo: 5 };
+    world.visible[703] = 1;
+    const kept = {
+        column: 12, row: 40, facing: "left", cargo: [1, 5, 2], money: 345, hull: 137, lives: 2,
+        record: 52, zones: 3, waterMs: 1234.5,
+        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, shocks: 3, jump: 2, lamp: 1, shield: 2 },
+        items: { kit: 3, charge: 4 }
+    };
+    const robot = Object.assign(createRobot(), structuredClone(kept));
     robot.held = ["left"];
-    robot.move = { column: 11, row: 40, elapsed: 1, duration: 2 };
+    robot.vx = 3;
     robot.events = [{ type: "base" }];
 
     saveGame(storage, world, robot);
@@ -37,11 +43,10 @@ test("a saved game comes back, without what was in progress", () => {
 
     assert.equal(loaded.world.seed, world.seed);
     for (const name of grids) assert.deepEqual(loaded.world[name], world[name], name);
-    assert.deepEqual(loaded.robot, {
-        ...createRobot(),
-        column: 12, row: 40, facing: "left", cargo: [1, 5, 2], money: 345, waterMs: 1234.5,
-        upgrades: { motors: 1, drill: 2, cargo: 5 }
-    });
+    assert.equal(loaded.world.visible[703], 0);
+    const expected = Object.assign(createRobot(), kept);
+    place(expected, kept.column, kept.row);
+    assert.deepEqual(loaded.robot, expected);
 
     clearSave(storage);
     assert.equal(loadGame(storage), null);
@@ -52,20 +57,40 @@ test("corrupt data or another version loads as null", () => {
     saveGame(storage, createWorld(1), createRobot());
     const [key, text] = [...storage.items][0];
     assert.equal(key, "digger-save");
+    assert.equal(JSON.parse(text).version, 2);
+    assert.ok(loadGame(storage));
 
     const spoil = [
+        data => { data.version = 1; },
         data => { data.version++; },
         data => { delete data.seed; },
         data => { delete data.rock; },
+        data => { delete data.hitsDone; },
         data => { data.gem = data.gem.slice(0, 100); },
         data => { data.fluid = "not base64!"; },
-        data => { data.rock = btoa("\x09".repeat(atob(data.rock).length)); },
+        data => { data.rock = btoa(String.fromCharCode(config.rocks.length + 1).repeat(atob(data.rock).length)); },
         data => { delete data.robot; },
         data => { data.robot.column = -1; },
+        data => { data.robot.row = config.rows; },
         data => { data.robot.facing = "north"; },
         data => { data.robot.cargo = [99]; },
+        data => { data.robot.cargo = ["1"]; },
         data => { data.robot.money = "lots"; },
-        data => { data.robot.upgrades.drill = 6; }
+        data => { data.robot.upgrades.drill = 6; },
+        data => { data.robot.upgrades.lamp = 3; },
+        data => { delete data.robot.upgrades.shield; },
+        data => { delete data.robot.items; },
+        data => { data.robot.items.kit = config.items.kit.max + 1; },
+        data => { data.robot.items.charge = -1; },
+        data => { data.robot.hull = 0; },
+        data => { data.robot.hull = 101; },
+        data => { delete data.robot.hull; },
+        data => { data.robot.lives = 0; },
+        data => { data.robot.lives = config.lives + 1; },
+        data => { data.robot.record = -1; },
+        data => { data.robot.zones = 0; },
+        data => { data.robot.zones = config.zones.length + 1; },
+        data => { data.robot.waterMs = -1; }
     ];
     for (const change of spoil) {
         const data = JSON.parse(text);
