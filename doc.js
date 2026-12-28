@@ -1353,26 +1353,14 @@ class Car {
     draw(){
         let scale = this.sizeMultiplier * this.bounceScale;
         let bodySize = 21 * scale;
-        let headSize = 17.5;
-        let centerDistance = 15;
 
-        let bodyCenterX = this.x + bodySize / 2;
-        let bodyCenterY = this.y + bodySize / 2;
-        let headCenterX = bodyCenterX + centerDistance * Math.cos(this.angle);
-        let headCenterY = bodyCenterY + centerDistance * Math.sin(this.angle);
-
-        let transform = position(bodyCenterX - bodySize / 2, bodyCenterY - bodySize / 2);
-        let transform2 = position(headCenterX - headSize / 2, headCenterY - headSize / 2);
+        let center = position(this.x + bodySize / 2, this.y + bodySize / 2);
 
         let bodyColor = this.colorShift > 0
             ? blendColor(this.color, this.nurtureColor, this.colorShift)
             : this.color;
 
-        canvasdraw.save();
-        canvasdraw.globalAlpha = 0.6;
-        drawRectangle(bodyColor, transform, bodySize);
-        drawRectangle(currentTheme.carHead, transform2, headSize);
-        canvasdraw.restore();
+        drawMutton(bodyColor, currentTheme.carHead, center.x, center.y, bodySize, this.angle);
     }
 }
 
@@ -1782,6 +1770,125 @@ function drawVoidRoundedRectangle(color, transform, size, cornerRadius){
     canvasdraw.strokeStyle = color;
     canvasdraw.lineWidth = 4;
     canvasdraw.stroke();
+}
+
+// All lengths are fractions of the car body size; tweak here to reshape the mutton.
+const muttonShape = {
+    // One weight per wool lobe; the first is the head. Both lobe size and the share of the ring a
+    // lobe occupies follow its weight, so the fleece is lopsided yet identical on every mutton.
+    woolWeights: [0.95, 1.0, 1.3, 0.9, 1.15, 0.925],
+    woolRing: 0.3,
+    woolStretch: 1.2,
+    woolBump: 0.21,
+    woolLine: 2.5,
+    headLine: 4
+};
+
+// Bump centers spread along the ring's perimeter rather than by parametric angle, each lobe taking
+// a share of it proportional to its weight. Only the aspect ratio matters, so this is computed once.
+function weightedArcLengthAngles(stretch, weights){
+    let samples = 512;
+    let lengths = [0];
+    for (let i = 1; i <= samples; i++){
+        let previous = (i - 1) / samples * Math.PI * 2;
+        let current = i / samples * Math.PI * 2;
+        lengths.push(lengths[i - 1] + Math.hypot(
+            stretch * (Math.cos(current) - Math.cos(previous)),
+            Math.sin(current) - Math.sin(previous)));
+    }
+
+    let totalWeight = 0;
+    let centers = [];
+    for (let i = 0; i < weights.length; i++){
+        centers.push(totalWeight + weights[i] / 2);
+        totalWeight += weights[i];
+    }
+
+    let angles = [];
+    let cursor = 0;
+    for (let i = 0; i < weights.length; i++){
+        let target = lengths[samples] * (centers[i] - centers[0]) / totalWeight;
+        while (lengths[cursor + 1] < target){ cursor++; }
+        let span = lengths[cursor + 1] - lengths[cursor];
+        angles.push((cursor + (target - lengths[cursor]) / span) / samples * Math.PI * 2);
+    }
+    return angles;
+}
+
+const muttonLobeAngles = weightedArcLengthAngles(muttonShape.woolStretch, muttonShape.woolWeights);
+
+// Outer meeting point of two bump circles, on the far side from the body center.
+function lobeJoint(centerX, centerY, ax, ay, radiusA, bx, by, radiusB){
+    let deltaX = bx - ax;
+    let deltaY = by - ay;
+    let distance = Math.hypot(deltaX, deltaY);
+    let along = (distance * distance + radiusA * radiusA - radiusB * radiusB) / (2 * distance);
+    let outward = Math.sqrt(radiusA * radiusA - along * along);
+    let footX = ax + deltaX * along / distance;
+    let footY = ay + deltaY * along / distance;
+    let normalX = -deltaY / distance;
+    let normalY = deltaX / distance;
+    if (normalX * (footX - centerX) + normalY * (footY - centerY) < 0){
+        normalX = -normalX;
+        normalY = -normalY;
+    }
+    return { x: footX + normalX * outward, y: footY + normalY * outward };
+}
+
+// Scalloped outline: one arc per bump, each running between the joints with its two neighbours.
+// Lobe 0 sits on the heading, so the caller can stroke it as the head.
+function arcLobes(centerX, centerY, ringAlong, ringAcross, bumpRadii, lobeAngles, phase){
+    let bumpCount = lobeAngles.length;
+    let bumps = [];
+    for (let i = 0; i < bumpCount; i++){
+        let alongOffset = ringAlong * Math.cos(lobeAngles[i]);
+        let acrossOffset = ringAcross * Math.sin(lobeAngles[i]);
+        bumps.push({
+            x: centerX + alongOffset * Math.cos(phase) - acrossOffset * Math.sin(phase),
+            y: centerY + alongOffset * Math.sin(phase) + acrossOffset * Math.cos(phase)
+        });
+    }
+
+    let joints = [];
+    for (let i = 0; i < bumpCount; i++){
+        let next = (i + 1) % bumpCount;
+        joints.push(lobeJoint(centerX, centerY, bumps[i].x, bumps[i].y, bumpRadii[i],
+            bumps[next].x, bumps[next].y, bumpRadii[next]));
+    }
+
+    let arcs = [];
+    for (let i = 0; i < bumpCount; i++){
+        let bump = bumps[i];
+        let from = joints[(i + bumpCount - 1) % bumpCount];
+        let to = joints[i];
+        arcs.push({
+            x: bump.x,
+            y: bump.y,
+            radius: bumpRadii[i],
+            from: Math.atan2(from.y - bump.y, from.x - bump.x),
+            to: Math.atan2(to.y - bump.y, to.x - bump.x)
+        });
+    }
+    return arcs;
+}
+
+function drawMutton(woolColor, headColor, centerX, centerY, size, heading){
+    let shape = muttonShape;
+    let bumpRadii = shape.woolWeights.map(weight => size * shape.woolBump * weight);
+    let arcs = arcLobes(centerX, centerY, size * shape.woolRing * shape.woolStretch,
+        size * shape.woolRing, bumpRadii, muttonLobeAngles, heading);
+
+    canvasdraw.save();
+    canvasdraw.lineCap = "round";
+    for (let i = 0; i < arcs.length; i++){
+        let head = i === 0;
+        canvasdraw.strokeStyle = head ? headColor : woolColor;
+        canvasdraw.lineWidth = head ? shape.headLine : shape.woolLine;
+        canvasdraw.beginPath();
+        canvasdraw.arc(arcs[i].x, arcs[i].y, arcs[i].radius, arcs[i].from, arcs[i].to);
+        canvasdraw.stroke();
+    }
+    canvasdraw.restore();
 }
 
 function drawRectangle(color, transform, radius, radius2){
