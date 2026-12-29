@@ -5,6 +5,7 @@ import {
     FLOOR, LADDER, PLATEAU, ROCK, SAND, WATER, build, cellIndex, hitCell, isBase, isBuilt, isInside, isSolid,
     materialAt
 } from "./world.js";
+import { FINDS } from "./finds.js";
 
 const steps = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const sideways = direction => direction === "left" || direction === "right";
@@ -57,6 +58,8 @@ export function createRobot() {
         heat: 0,           // fraction of a hull point burnt but not yet taken
         record: 0,         // deepest row reached
         zones: 1,          // how many of config.zones have been entered
+        found: [],         // curio ids picked up
+        met: [],           // ids of the people talked to
         events: []         // what just happened, for main.js to hand on and then clear:
                            //   { type: "hit" | "broke", index, material }
                            //   { type: "opened", index }            something left this cell
@@ -69,6 +72,7 @@ export function createRobot() {
                            //   { type: "base" }                     arrived at the base
                            //   { type: "washed", index, gem }
                            //   { type: "zone", name, bonus }
+                           //   { type: "found", index, id }         a curio, paid for
     };
     place(robot, home(), 0);
     robot.standing = true;
@@ -155,6 +159,19 @@ export function update(robot, world, ms) {
         if (!cells.includes(index)) robot.events.push({ type: "opened", index });
     }
     robot.cells = cells;
+    for (const index of cells) {
+        if (world.find[index] && !isSolid(world, index)) takeFind(robot, world, index);
+    }
+}
+
+// A curio pays on the spot.
+export function takeFind(robot, world, index) {
+    const id = world.find[index];
+    if (!id) return;
+    world.find[index] = 0;
+    robot.found.push(id);
+    robot.money += FINDS[id - 1].value;
+    robot.events.push({ type: "found", index, id });
 }
 
 // Rock and sand, the sides and the bottom of the map. Above it is open sky.
@@ -582,6 +599,7 @@ const isMineral = gem => config.gems[gem - 1].mineral === true;
 // Takes what was in a cell. A full hold makes room by throwing out its cheapest mineral, if the find
 // is a gem or worth more; otherwise the find, a mineral, is lost.
 function collect(robot, world, index) {
+    takeFind(robot, world, index);
     const gem = world.gem[index];
     if (!gem) return;
     world.gem[index] = 0;

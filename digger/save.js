@@ -3,6 +3,10 @@
 import { config } from "./config.js";
 import { EMPTY, FLOOR, LADDER, PLATEAU, SLUMP, createWorld } from "./world.js";
 import { createRobot, place } from "./robot.js";
+import { createRng } from "./rng.js";
+import { FINDS, placeFinds } from "./finds.js";
+import { FOLK, placeFolk } from "./folk.js";
+import { LAYOUTS } from "./layouts.js";
 
 const KEY = "digger-save";
 const VERSION = 2;   // raise it when the saved data changes meaning
@@ -15,19 +19,22 @@ const grids = {
     hitsDone: () => true,
     revealed: value => value <= 1,
     built: value => value <= (LADDER | PLATEAU),
-    crack: value => value <= config.tremor.breaks
+    crack: value => value <= config.tremor.breaks,
+    find: value => value <= FINDS.length,
+    folk: value => value <= FOLK.length
 };
 
 export function saveGame(storage, world, robot) {
     if (!storage) return;
     try {
         const {
-            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent
+            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent, found, met
         } = robot;
         const data = {
             version: VERSION,
             seed: world.seed,
-            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent }
+            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent, found, met },
+            places: world.places
         };
         for (const name in grids) data[name] = encode(world[name]);
         storage.setItem(KEY, JSON.stringify(data));
@@ -45,12 +52,16 @@ export function loadGame(storage) {
         const world = createWorld(data.seed);
         for (const [name, allowed] of Object.entries(grids)) {
             // Saved before there were any.
-            if ((name === "built" || name === "crack") && data[name] === undefined) continue;
+            if (["built", "crack", "find", "folk"].includes(name) && data[name] === undefined) continue;
             const values = decode(data[name]);
             if (values.length !== world[name].length || !values.every(allowed)) return null;
             world[name].set(values);
         }
+        const places = data.places ?? [];
+        if (!places.every(isPlace)) return null;
+        world.places = places.map(place => ({ ...place }));
         const robot = loadRobot(data.robot, world);
+        if (robot && data.find === undefined) stock(world);
         return robot && { world, robot };
     } catch {
         return null;
@@ -65,6 +76,17 @@ export function clearSave(storage) {
     }
 }
 
+const isPlace = place => LAYOUTS.some(layout => layout.key === place?.key)
+    && [place.left, place.top, place.width, place.height].every(value => Number.isInteger(value) && value >= 0);
+
+// A map saved before there were curios and people gets them in the parts not seen yet.
+function stock(world) {
+    const random = createRng(world.seed ^ 0x5eed);
+    const unseen = index => !world.revealed[index];
+    placeFolk(world, random, [], unseen);
+    placeFinds(world, random, [], unseen);
+}
+
 // A new robot carrying over the saved fields, or null if one of them makes no sense.
 function loadRobot(saved, world) {
     const isIndex = (value, length) => Number.isInteger(value) && value >= 0 && value < length;
@@ -76,6 +98,8 @@ function loadRobot(saved, world) {
     const robot = createRobot();
     const items = { ladder: 0, plateau: 0, ...saved.items };   // older saves have neither,
     const upgrades = { claws: 0, jetpack: 0, ...saved.upgrades };   // nor these
+    const { found = [], met = [] } = saved;
+    const isList = (list, length) => Array.isArray(list) && list.every(id => isCount(id, length));
 
     const valid = isIndex(column, world.columns) && isIndex(row, world.rows)
         && ["up", "down", "left", "right"].includes(facing)
@@ -83,6 +107,7 @@ function loadRobot(saved, world) {
         && isAmount(money) && isAmount(waterMs)
         && isCount(lives, config.lives) && isCount(zones, config.zones.length)
         && isIndex(record, world.rows)
+        && isList(found, FINDS.length) && isList(met, FOLK.length)
         && Object.keys(robot.upgrades).every(track => isIndex(upgrades[track], config.upgrades[track].length))
         && Object.keys(robot.items).every(kind => isIndex(items[kind], config.items[kind].max + 1))
         // The most the hull holds depends on its level, checked just above.
@@ -92,7 +117,8 @@ function loadRobot(saved, world) {
     place(robot, column, row);
     Object.assign(robot, {
         facing, money, cargo: [...cargo], hull, lives, record, zones, waterMs,
-        jetSpent: saved.jetSpent === true, gripSpent: saved.gripSpent === true
+        jetSpent: saved.jetSpent === true, gripSpent: saved.gripSpent === true,
+        found: [...found], met: [...met]
     });
     for (const track in robot.upgrades) robot.upgrades[track] = upgrades[track];
     for (const kind in robot.items) robot.items[kind] = items[kind];

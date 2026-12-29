@@ -113,11 +113,14 @@ test("the ground under the base is solid and free of danger", () => {
     }
 });
 
-test("every empty cell belongs to a chamber, a shaft, a pocket or a vault", () => {
+// The scripted rooms of layouts.js are hand drawn: the rules for the natural ground don't bind them.
+const scriptedIn = world => new Set(world.layout.scripted);
+
+test("every empty cell belongs to a chamber, a shaft, a pocket, a vault, a room or a niche", () => {
     for (const world of worlds) {
-        const { chambers, shafts, pockets, slumps, vaults } = world.layout;
+        const { chambers, shafts, pockets, slumps, vaults, scripted, niches } = world.layout;
         const dug = new Set([...slumps.flat(), ...chambers.flatMap(chamber => chamber.cells), ...shafts.flat(),
-            ...pockets.flat(), ...vaults.flatMap(interior)]);
+            ...pockets.flat(), ...vaults.flatMap(interior), ...scripted, ...niches]);
         world.rock.forEach((rock, index) => {
             if (rowOf(index) > 0 && rock === EMPTY) assert.ok(dug.has(index));
         });
@@ -280,7 +283,8 @@ test("gems are caveGemBias times as likely next to cave air", () => {
     const gems = [0, 0];
     const cells = [0, 0];
     for (const world of worlds) {
-        const vaults = new Set(world.layout.vaults.flatMap(interior));
+        const vaults = new Set([...world.layout.vaults.flatMap(interior), ...world.layout.scripted,
+            ...world.layout.niches]);   // niches are dug after the gems are scattered
         const caveAir = index => rowOf(index) > 0 && world.rock[index] === EMPTY && !world.fluid[index]
             && !vaults.has(index);
         const beside = Array.from(world.rock, (_, index) => neighbours(index).some(caveAir) ? 1 : 0);
@@ -322,8 +326,9 @@ test("hazards keep to their rows and places", () => {
     for (const world of worlds) {
         const water = [];
         world.fluid.forEach((fluid, index) => { if (fluid === WATER) water.push(index); });
+        const scripted = scriptedIn(world);
         world.rock.forEach((rock, index) => {
-            if (!hazards.includes(rock)) return;
+            if (!hazards.includes(rock) || scripted.has(index)) return;
             const row = rowOf(index);
             assert.ok(!nearBase(index));
             if (rock === ROCK.gas) assert.ok(row >= generation.gasFromRow);
@@ -344,8 +349,10 @@ test("hazards keep to their rows and places", () => {
 
 test("the shallowest example of each hazard stands alone", () => {
     for (const world of worlds) {
+        const scripted = scriptedIn(world);
+        const natural = (rock, index) => scripted.has(index) ? 0 : rock;
         for (const id of hazards) {
-            const patches = groups(world.rock.map(rock => rock === id ? 1 : 0), true);
+            const patches = groups(world.rock.map((rock, index) => natural(rock, index) === id ? 1 : 0), true);
             const first = patches[0].cells;   // the first found is the shallowest
             const own = new Set(first);
             const bottom = Math.max(...first.map(rowOf));
@@ -353,7 +360,7 @@ test("the shallowest example of each hazard stands alone", () => {
                 assert.ok(patch.cells.every(index => rowOf(index) > bottom), config.rocks[id - 1].key);
             }
             world.rock.forEach((rock, other) => {
-                if (!hazards.includes(rock) || own.has(other)) return;
+                if (!hazards.includes(natural(rock, other)) || own.has(other)) return;
                 const close = first.some(index => Math.abs(columnOf(index) - columnOf(other)) <= 4
                     && Math.abs(rowOf(index) - rowOf(other)) <= 4);
                 assert.ok(!close, `seed ${world.seed}: ${config.rocks[id - 1].key} not alone`);
@@ -388,8 +395,9 @@ test("vaults are walled all round with obsidian and hold rubies and diamonds", (
             }
             assert.equal(new Set(held.map(index => world.gem[index])).size, 2);
         }
+        const scripted = scriptedIn(world);
         world.rock.forEach((rock, index) => {
-            if (rock === ROCK.obsidian) assert.ok(walls.has(index));
+            if (rock === ROCK.obsidian && !scripted.has(index)) assert.ok(walls.has(index));
         });
     }
 });

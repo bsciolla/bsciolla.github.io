@@ -29,6 +29,9 @@ export function createWorld(seed) {
         crack: new Uint8Array(cells),        // 0, or the stress of fractured rock
         revealed: new Uint8Array(cells),     // 1 once seen through the fog
         visible: new Uint8Array(cells),      // 1 while in sight; not saved
+        find: new Uint8Array(cells),         // 0, or a curio of finds.js
+        folk: new Uint8Array(cells),         // 0, or someone of folk.js
+        places: [],                          // where the scripted layouts of layouts.js are
         random: createRng(seed)
     };
     world.rock.fill(ROCK.soil, columns, cells - columns);

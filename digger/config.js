@@ -147,7 +147,7 @@ export const config = {
         borderWave: 3,              // layer borders wander up to this many rows up or down
         // Flat patches of another rock, laid in this order.
         lenses: [
-            { rock: "clay", count: 55, rows: [2, 65], halfWidth: [2, 5], halfHeight: [0, 1] },
+            { rock: "clay", count: 75, rows: [2, 65], halfWidth: [2, 5], halfHeight: [0, 1] },
             { rock: "packed", count: 28, rows: [4, 45], halfWidth: [1, 4], halfHeight: [0, 2] },
             { rock: "limestone", count: 26, rows: [28, 90], halfWidth: [3, 7], halfHeight: [0, 2] },
             { rock: "slate", count: 30, rows: [60, 126], halfWidth: [3, 8], halfHeight: [0, 1] }

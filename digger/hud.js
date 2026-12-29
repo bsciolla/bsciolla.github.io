@@ -2,6 +2,9 @@
 // global PIXI. Nothing here touches it until createHud runs.
 import { config } from "./config.js";
 import { stats } from "./robot.js";
+import { FINDS } from "./finds.js";
+import { FOLK, folkAt, giftWords, talking } from "./folk.js";
+import { RANKS, rankOf } from "./look.js";
 import {
     baseRows, canShop, pauseRows, repairOffer, rescueFee, tracks, upgradeCost
 } from "./shop.js";
@@ -164,8 +167,45 @@ export function createHud(app) {
     // Below the robot and clear of the base menu.
     const message = label(app.stage, config.viewWidth / 2, config.hudHeight + config.viewHeight - 90, 20, true);
     message.anchor.set(0.5);
+    message.style.align = "center";
     message.visible = false;
     let messageEnd = 0;
+
+    // Someone talking, in a box along the bottom of the view.
+    const talkWidth = 660;
+    const talkHeight = 150;
+    const speech = container(app.stage,
+        (config.viewWidth - talkWidth) / 2, config.hudHeight + config.viewHeight - talkHeight - 12);
+    speech.addChild(new PIXI.Graphics()
+        .roundRect(0, 0, talkWidth, talkHeight, 12)
+        .fill({ color: config.colors.hud, alpha: 0.95 })
+        .stroke({ width: 3, color: config.colors.robot })
+        .circle(64, 68, 44)
+        .fill(0x2b2b33));
+    const face = label(speech, 64, 68, 54);
+    face.anchor.set(0.5);
+    const who = label(speech, 128, 14, 18);
+    who.tint = config.colors.robot;
+    const said = label(speech, 128, 46, 18);
+    said.style.wordWrap = true;
+    said.style.wordWrapWidth = talkWidth - 148;
+    const gift = label(speech, 128, talkHeight - 30, 15);
+    gift.tint = 0x7ee08a;
+    const more = label(speech, talkWidth - 16, talkHeight - 28, 13);
+    more.anchor.set(1, 0);
+    more.tint = grey;
+
+    let rank = null;   // the last one shown
+
+    function drawTalk(talk, world) {
+        const speaker = folkAt(world, talk.index);
+        const last = talk.line === speaker.lines.length - 1;
+        face.text = speaker.icon;
+        who.text = speaker.name;
+        said.text = speaker.lines[talk.line];
+        gift.text = last ? giftWords(speaker.gift) : "";
+        more.text = `${talk.line + 1}/${speaker.lines.length} · Enter: ${last ? "goodbye" : "go on"} · Esc: leave`;
+    }
 
     // The pause menu, over a dimmed view.
     const pause = container(app.stage);
@@ -212,6 +252,8 @@ export function createHud(app) {
         laid.text = `Ladders ${robot.items.ladder} · Plateaus ${robot.items.plateau}`
             + (robot.jetSpent ? " · Jetpack empty" : "") + (robot.gripSpent ? " · Claws worn out" : "");
         depth.text = `Depth ${robot.row} · Record ${robot.record}`;
+        laid.text += ` · Curios ${robot.found.length}/${FINDS.length} · Met ${robot.met.length}/${FOLK.length}`
+            + ` · ${RANKS[rankOf(robot)].name}`;
     }
 
     function drawBase(robot, { rows, choice }) {
@@ -245,14 +287,26 @@ export function createHud(app) {
                 return "Wrecked!";
             case "spent":
                 return `${event.tool === "claws" ? "Claws worn out" : "Jetpack empty"}! Go back to the base`;
+            case "found": {
+                const { name, value, note } = FINDS[event.id - 1];
+                return `${name}: +${value}\n${note}`;
+            }
             case "blocked":
                 return `Obsidian needs drill level ${config.obsidianDrillLevel}`;
         }
     }
 
     return {
-        draw(robot, menu) {
+        draw(robot, menu, talk, world) {
             drawBar(robot);
+            const reached = rankOf(robot);
+            if (rank !== null && reached > rank) {
+                message.text = `Your robot is now ${/^[AEIOU]/.test(RANKS[reached].name) ? "an" : "a"} ${RANKS[reached].name}!`;
+                messageEnd = performance.now() + messageMs;
+            }
+            rank = reached;
+            speech.visible = Boolean(talk) && talking(talk);
+            if (speech.visible) drawTalk(talk, world);
             hint.visible = canShop(robot) && !menu.open;
 
             basePanel.visible = menu.open === "base";
@@ -261,8 +315,13 @@ export function createHud(app) {
             if (pause.visible) drawPause(robot, menu.choice);
 
             const left = messageEnd - performance.now();
-            message.visible = left > 0;
+            message.visible = left > 0 && !speech.visible;
             message.alpha = Math.min(1, Math.max(0, left / fadeMs));
+        },
+        // The name of a place just walked into.
+        announce(text) {
+            message.text = text;
+            messageEnd = performance.now() + messageMs;
         },
         // What just happened, as robot.js tells it. The latest message replaces the one before.
         notify(event) {

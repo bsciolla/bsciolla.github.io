@@ -2,6 +2,9 @@
 import { config } from "./config.js";
 import { EMPTY, ROCK, SAND, SLUMP, WATER, cellIndex, createWorld, isInside } from "./world.js";
 import { createFluids, stepFluids, wakeAll } from "./fluids.js";
+import { placeLayouts } from "./layouts.js";
+import { placeFinds } from "./finds.js";
+import { placeFolk } from "./folk.js";
 
 const waveSpacing = 10;     // columns between the random heights a layer border passes through
 const maxDrop = config.upgrades.shocks[0];   // the deepest open drop above deepDropFromRow
@@ -23,15 +26,22 @@ export function generateWorld(seed) {
     layLenses(world);
     layGranite(world);
     buildVaults(world, plan, keep);
+    const scripted = placeLayouts(world, world.random, keep);   // early, so that caves go round them
+    plan.scripted = scripted.cells;
     digChambers(world, plan, keep);
     digShafts(world, plan, keep);
     fillCaves(world, plan);
     digPockets(world, plan, keep);
     pourClay(world, plan, keep);
+    plan.slumps.push(scripted.slump);
     layHazards(world, plan, keep);
     layBoulders(world, keep);
     layFractures(world, keep);
-    scatterGems(world, plan, fillVaults(world, plan));   // last, so that they only land in rock that stays
+    // Gems last, so that they only land in rock that stays.
+    scatterGems(world, plan, fillVaults(world, plan).map((used, i) => used + scripted.gems[i]));
+    const free = index => !keep[index];
+    plan.niches = placeFolk(world, world.random, scripted.folk, free);
+    placeFinds(world, world.random, scripted.finds, free);
     world.layout = plan;   // for the tests; the game doesn't use it, and it isn't saved
     return world;
 }
@@ -573,13 +583,14 @@ function layHazards(world, plan, keep) {
         .map(index => index - world.columns);
     const overPockets = plan.pockets.flat().map(index => index - world.columns);
     const rubble = roofs => (from, to) => {
-        const fits = index => roofs.has(index) && free(index);
+        const fits = index => roofs.has(index) && free(index) && rowOf(world, index) >= from;
         const starts = [...roofs].filter(index => fits(index) && rowOf(world, index) >= from
             && rowOf(world, index) <= to);
         if (!starts.length) return [];
         const patch = growBlob(world, pick(world, starts), between(world, 2, 5), fits, true);
         // Now and then a second cobble on top.
-        const top = patch.map(index => index - world.columns).filter(index => free(index) && world.random() < 0.2);
+        const top = patch.map(index => index - world.columns)
+            .filter(index => free(index) && rowOf(world, index) >= from && world.random() < 0.2);
         return patch.concat(top);
     };
 
@@ -607,7 +618,7 @@ function layHazards(world, plan, keep) {
         const seam = [];
         const add = () => {
             const index = cellIndex(world, column, row);
-            const fits = isInside(world, column, row) && row >= gasFromRow && free(index);
+            const fits = isInside(world, column, row) && row >= Math.max(from, gasFromRow) && free(index);
             if (fits) seam.push(index);
             return fits;
         };
@@ -622,7 +633,7 @@ function layHazards(world, plan, keep) {
     };
 
     const hot = (from, to) => growBlob(world, randomCell(world, from, to), between(world, 3, 8),
-        index => rowOf(world, index) >= hotFromRow && free(index));
+        index => rowOf(world, index) >= Math.max(from, hotFromRow) && free(index));
 
     // Only in soil, which it looks like.
     const loose = (from, to) => growBlob(world, randomCell(world, from, to), between(world, 3, 7),
@@ -737,6 +748,7 @@ function scatterGems(world, plan, inVaults) {
     const { gemCluster, veinCluster, caveGemBias } = config.generation;
     const vaultCells = new Uint8Array(world.rock.length);
     for (const { left, top, right, bottom } of plan.vaults) cover(world, vaultCells, left, top, right, bottom, 0);
+    for (const index of plan.scripted) vaultCells[index] = 1;   // the rooms have their gems drawn in
     const caveAir = index => rowOf(world, index) > 0 && world.rock[index] === EMPTY && !world.fluid[index]
         && !vaultCells[index];
     const beside = Uint8Array.from(world.rock, (_, index) => around(world, index).some(caveAir) ? 1 : 0);

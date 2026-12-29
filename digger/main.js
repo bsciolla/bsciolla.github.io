@@ -8,6 +8,8 @@ import { createFluids, updateFluids, wake, wakeAll } from "./fluids.js";
 import { createHazards, notice, updateHazards } from "./hazards.js";
 import { closeIfAway, createMenu, menuKey, repairAll, scrollKeys } from "./shop.js";
 import { clearSave, loadGame, saveGame } from "./save.js";
+import { createTalk, folkNear, greet, settle, talking, talkKey } from "./folk.js";
+import { enterPlace } from "./layouts.js";
 import { createRenderer } from "./render.js";
 import { createHud } from "./hud.js";
 
@@ -31,6 +33,7 @@ async function start() {
     if (saved) wakeAll(fluids, world);
     const hazards = createHazards();
     const menu = createMenu();
+    const talk = createTalk();
     const renderer = await createRenderer(document.getElementById("game"), world);
     const hud = createHud(renderer.app);   // after the renderer, so that it draws on top
 
@@ -52,6 +55,12 @@ async function start() {
     window.addEventListener("keydown", event => {
         // Leave browser shortcuts such as Alt+Left alone.
         if (event.altKey || event.ctrlKey || event.metaKey) return;
+        // While someone talks, keys only turn the pages.
+        if (talking(talk)) {
+            event.preventDefault();
+            if (!event.repeat && talkKey(talk, robot, world, event.key) && !talking(talk)) save();
+            return;
+        }
         const direction = arrows[event.key];
         const scrolls = scrollKeys.includes(event.key);
         if (direction || scrolls || event.key === "Enter" || event.key === "Escape") event.preventDefault();
@@ -91,12 +100,21 @@ async function start() {
     window.addEventListener("blur", () => releaseAll(robot));
 
     renderer.app.ticker.add(ticker => {
-        const paused = menu.open === "pause";
+        const paused = menu.open === "pause" || talking(talk);
         const ms = paused ? 0 : ticker.deltaMS;
 
         if (!paused) {
             update(robot, world, ms);
             updateHazards(hazards, world, ms, robot);
+        }
+        if (!paused && !menu.open) {
+            const someone = folkNear(world, robot);
+            if (someone !== null) {
+                greet(talk, someone);
+                releaseAll(robot);
+            }
+            const place = enterPlace(world, robot);
+            if (place) hud.announce(place);
         }
         // Handling an event may add more: the loop picks them up too.
         for (let i = 0; i < robot.events.length; i++) {
@@ -105,9 +123,12 @@ async function start() {
                 newWorld();
                 return;
             }
-            if (event.type === "opened") wake(fluids, world, event.index);
+            if (event.type === "opened") {
+                wake(fluids, world, event.index);
+                settle(world, event.index);
+            }
             notice(hazards, world, event, robot);
-            if (event.type === "base" || event.type === "spent") save();
+            if (["base", "spent", "found"].includes(event.type)) save();
             renderer.notify(event);
             hud.notify(event);
         }
@@ -122,7 +143,7 @@ async function start() {
         if (sinceSave >= config.saveEveryMs) save();
 
         renderer.draw(robot, ms, hazards);
-        hud.draw(robot, menu);
+        hud.draw(robot, menu, talk, world);
     });
 
     // The ticker is driven from here: its own maxFPS skips frames unevenly.

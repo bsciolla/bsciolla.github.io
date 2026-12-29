@@ -4,6 +4,9 @@ import { cellMs } from "./hazards.js";
 import { EMPTY, FLOOR, LADDER, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isGranular, damage, isInside, isSolid } from "./world.js";
 import { isRevealed, isVisible } from "./fog.js";
 import { position, stats, touches } from "./robot.js";
+import { drawBehind, drawFront, drawUnder, drillTints, lookOf, RANKS } from "./look.js";
+import { FINDS } from "./finds.js";
+import { FOLK } from "./folk.js";
 import { blowApart, flightMs, poseAt } from "./shards.js";
 
 const towards = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
@@ -61,7 +64,8 @@ async function loadArt() {
         loadDrawing("water"),
         loadDrawing("charge")
     ]);
-    return { rocks, gems, cracks, body, drill, base, sand, water, charge };
+    const coats = await Promise.all(RANKS.slice(1).map((_, n) => loadDrawing(`robot-body-${n + 1}`)));
+    return { rocks, gems, cracks, body, coats: [body, ...coats], drill, base, sand, water, charge };
 }
 
 // Shows a drawing at the given size, or a flat colour where there is none.
@@ -304,6 +308,7 @@ export async function createRenderer(parent, world) {
     const scene = new PIXI.Container();
     const ground = new PIXI.Container();
     const base = new PIXI.Sprite();
+    const things = new PIXI.Container();   // curios and people
     const debris = new PIXI.Container();
     const robotNode = new PIXI.Container();
     const rubble = spritePool(sprite => sprite.anchor.set(0.5));
@@ -317,7 +322,7 @@ export async function createRenderer(parent, world) {
     const sky = new PIXI.Sprite();
     paint(sky, null, config.colors.sky, worldWidth, skyRows * size);
     sky.position.set(0, -skyRows * size);
-    scene.addChild(sky, ground, base, debris, robotNode, rubble.layer, charges.layer, wading, lights.layer, effects);
+    scene.addChild(sky, ground, base, things, debris, robotNode, rubble.layer, charges.layer, wading, lights.layer, effects);
     app.stage.addChild(scene);   // the top bar, added later, covers what scrolls up behind it
 
     // Over the view when the robot is hurt.
@@ -343,15 +348,14 @@ export async function createRenderer(parent, world) {
     const drillRest = art.drill ? 0 : size * 0.375;
     let mirrored = false;
 
-    // Wheels under the body, so that it stands on the floor of its cell.
-    const wheels = new PIXI.Graphics()
-        .roundRect(-16, 15, 32, 9, 4.5)
-        .fill(config.colors.outline)
-        .circle(-10, 19.5, 3)
-        .circle(0, 19.5, 3)
-        .circle(10, 19.5, 3)
-        .fill(0x8b8e98);
-    wheels.scale.set(size / 48);
+    // What has been fitted to it, drawn behind the body, under it (so that it stands on the floor of
+    // its cell) and on top. look.js says what goes where.
+    const behind = new PIXI.Graphics();
+    const under = new PIXI.Graphics();
+    const front = new PIXI.Graphics();
+    let lookDrawn = "";
+    let rankDrawn = null;
+    let barLift = 0;   // the gauges make room for a hat or a flag
 
     // Two clamps reaching to the wall on the left, and two to the one on the right.
     const grips = [-1, 1].map(side => {
@@ -371,7 +375,7 @@ export async function createRenderer(parent, world) {
     jetBar.position.set(-size * 0.35, -size * 0.68);
     const gripBar = new PIXI.Graphics().rect(0, 0, size * 0.7, 4).fill(0xffffff);
     gripBar.position.set(-size * 0.35, -size * 0.56);
-    robotNode.addChild(wheels, body, drill, ...grips, mound, jetBar, gripBar);
+    robotNode.addChild(behind, under, body, drill, front, ...grips, mound, jetBar, gripBar);
 
     // Only enough cells to cover the view; they are moved and repainted as the camera travels.
     const columnsShown = Math.ceil(config.viewWidth / size) + 1;
@@ -905,12 +909,83 @@ export async function createRenderer(parent, world) {
         spark.blendMode = "add";
     }
 
+    // Redraws the fittings when they change, and throws sparks on reaching a new rank.
+    function dress(robot, x, y) {
+        const look = lookOf(robot);
+        const key = Object.values(look).join(",");
+        if (key === lookDrawn) return;
+        lookDrawn = key;
+        for (const [pen, draw] of [[behind, drawBehind], [under, drawUnder], [front, drawFront]]) {
+            pen.clear();
+            draw(pen, look);
+        }
+        const coat = art.coats[look.rank] ?? art.body;
+        if (coat) body.texture = coat;
+        if (art.drill) drill.tint = drillTints[look.drill] ?? 0xffffff;
+        barLift = look.hat || look.flag ? size * 0.16 : 0;
+        if (rankDrawn !== null && look.rank > rankDrawn) {
+            for (let i = 0; i < 40; i++) chip(x, y, i % 2 ? 0xffd25a : 0xffffff, 0.25, 4 + Math.random() * 5);
+            flashes.push({ index: cellIndex(world, robot.column, robot.row), texture: dot, color: 0xffd25a, width: size * 5, age: 0 });
+        }
+        rankDrawn = look.rank;
+    }
+
+    // Curios and people, one drawing each, kept once made. Returns the one to show.
+    const figures = new Map();
+    function figure(key, icon, fontSize) {
+        let node = figures.get(key);
+        if (!node) {
+            node = things.addChild(new PIXI.Container());
+            const glow = node.addChild(new PIXI.Sprite(dot));
+            glow.anchor.set(0.5);
+            glow.setSize(size * 1.1);
+            glow.tint = key < 0 ? 0x8fd8ff : 0xffd25a;
+            glow.blendMode = "add";
+            const text = node.addChild(new PIXI.Text({ text: icon, style: { fontSize, fontFamily: "sans-serif", padding: 6 } }));
+            text.anchor.set(0.5);
+            if (key < 0) {   // someone with something to say
+                const bubble = node.addChild(new PIXI.Text({ text: "\u{1F4AC}", style: { fontSize: size * 0.28, padding: 4 } }));
+                bubble.anchor.set(0.5);
+                bubble.position.set(size * 0.3, -size * 0.34);
+            }
+            figures.set(key, node);
+        }
+        node.visible = true;
+        return node;
+    }
+
+    function drawThings(firstColumn, firstRow) {
+        for (const node of figures.values()) node.visible = false;
+        for (let row = firstRow; row < firstRow + rowsShown; row++) {
+            for (let column = firstColumn; column < firstColumn + columnsShown; column++) {
+                if (!isInside(world, column, row) || !isRevealed(world, column, row)) continue;
+                const index = cellIndex(world, column, row);
+                const found = world.find[index];
+                const someone = world.folk[index];
+                if (!found && !someone || falling.has(index)) continue;
+                const solid = world.rock[index] !== EMPTY;
+                if (someone && solid) continue;   // buried until dug out
+                const node = someone
+                    ? figure(-someone, FOLK[someone - 1].icon, size * 0.62)
+                    : figure(found, FINDS[found - 1].icon, size * 0.48);
+                const bob = Math.sin(time * 0.004 + index) * (someone ? 2 : 1);
+                node.position.set((column + 0.5) * size, (row + (solid ? 0.5 : 0.6)) * size + bob);
+                node.alpha = isVisible(world, column, row) ? 1 : 0.55;
+                node.children[0].alpha = 0.22 + 0.12 * Math.sin(time * 0.005 + index);
+            }
+        }
+    }
+
     function drawRobot(robot, x, y, ms) {
+        dress(robot, x, y);
         robotNode.position.set(x, y);
         // Facing up or down, it stays turned the way it last walked.
         if (robot.facing === "left") mirrored = true;
         else if (robot.facing === "right") mirrored = false;
         body.scale.x = mirrored ? -bodyScale : bodyScale;
+        for (const pen of [behind, under, front]) pen.scale.set((mirrored ? -size : size) / 48, size / 48);
+        jetBar.position.y = -size * 0.68 - barLift;
+        gripBar.position.y = -size * 0.56 - barLift;
 
         const [dx, dy] = towards[robot.facing];
         const reach = drillRest + (robot.dig && !robot.dig.blocked ? Math.sin(time * 0.1) * 2 : 0);
@@ -987,6 +1062,7 @@ export async function createRenderer(parent, world) {
                 refreshCell(cell, firstColumn + right, firstRow + down);
             });
 
+            drawThings(firstColumn, firstRow);
             drawRobot(robot, x, y, ms);
             drawHazards(hazards, ms);
             animate(ms);
@@ -999,6 +1075,10 @@ export async function createRenderer(parent, world) {
         notify(event) {
             if (event.type === "hit" || event.type === "broke") burst(event);
             else if (event.type === "washed") drift(event);
+            else if (event.type === "found") {
+                const { x, y } = cellCentre(event.index);
+                for (let i = 0; i < 14; i++) chip(x, y, i % 2 ? 0xffd25a : 0xffffff, 0.16, 3 + Math.random() * 4);
+            }
             else if (event.type === "spent") giveOut(event.tool);
             else if (event.type === "exploded") blast(event);
             else if (event.type === "steam" && isKnown(event.index)) puff(event.index, 16, 16);
