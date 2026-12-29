@@ -1,7 +1,7 @@
 // Saving to localStorage, or anything with getItem, setItem and removeItem. Nothing here throws:
 // without storage the game just isn't saved.
 import { config } from "./config.js";
-import { EMPTY, FLOOR, WATER, createWorld } from "./world.js";
+import { EMPTY, FLOOR, LADDER, PLATEAU, SLUMP, createWorld } from "./world.js";
 import { createRobot, place } from "./robot.js";
 
 const KEY = "digger-save";
@@ -11,21 +11,23 @@ const VERSION = 2;   // raise it when the saved data changes meaning
 const grids = {
     rock: value => value === EMPTY || value <= config.rocks.length || value === FLOOR,
     gem: value => value <= config.gems.length,
-    fluid: value => value <= WATER,
+    fluid: value => value <= SLUMP,
     hitsDone: () => true,
-    revealed: value => value <= 1
+    revealed: value => value <= 1,
+    built: value => value <= (LADDER | PLATEAU),
+    crack: value => value <= config.tremor.breaks
 };
 
 export function saveGame(storage, world, robot) {
     if (!storage) return;
     try {
         const {
-            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs
+            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent
         } = robot;
         const data = {
             version: VERSION,
             seed: world.seed,
-            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs }
+            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent }
         };
         for (const name in grids) data[name] = encode(world[name]);
         storage.setItem(KEY, JSON.stringify(data));
@@ -42,6 +44,8 @@ export function loadGame(storage) {
 
         const world = createWorld(data.seed);
         for (const [name, allowed] of Object.entries(grids)) {
+            // Saved before there were any.
+            if ((name === "built" || name === "crack") && data[name] === undefined) continue;
             const values = decode(data[name]);
             if (values.length !== world[name].length || !values.every(allowed)) return null;
             world[name].set(values);
@@ -67,9 +71,11 @@ function loadRobot(saved, world) {
     const isCount = (value, max) => Number.isInteger(value) && value >= 1 && value <= max;
     const isAmount = value => Number.isFinite(value) && value >= 0;
     const {
-        column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs
+        column, row, facing, money, cargo, hull, lives, record, zones, waterMs
     } = saved;
     const robot = createRobot();
+    const items = { ladder: 0, plateau: 0, ...saved.items };   // older saves have neither,
+    const upgrades = { claws: 0, jetpack: 0, ...saved.upgrades };   // nor these
 
     const valid = isIndex(column, world.columns) && isIndex(row, world.rows)
         && ["up", "down", "left", "right"].includes(facing)
@@ -85,7 +91,8 @@ function loadRobot(saved, world) {
 
     place(robot, column, row);
     Object.assign(robot, {
-        facing, money, cargo: [...cargo], hull, lives, record, zones, waterMs
+        facing, money, cargo: [...cargo], hull, lives, record, zones, waterMs,
+        jetSpent: saved.jetSpent === true, gripSpent: saved.gripSpent === true
     });
     for (const track in robot.upgrades) robot.upgrades[track] = upgrades[track];
     for (const kind in robot.items) robot.items[kind] = items[kind];

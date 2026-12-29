@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { createRng } from "../digger/rng.js";
-import { EMPTY, SAND, WATER, cellIndex, createWorld } from "../digger/world.js";
+import { EMPTY, SAND, SLUMP, WATER, cellIndex, createWorld } from "../digger/world.js";
 import { createFluids, stepFluids, updateFluids, wake, wakeAll } from "../digger/fluids.js";
 
 // A drawing carved into solid soil: "#" rock, "." empty, "s" sand, "w" water.
@@ -12,10 +12,10 @@ function carve(lines) {
     lines.forEach((line, y) => [...line].forEach((letter, x) => {
         if (letter === "#") return;
         world.rock[at(x, y)] = EMPTY;
-        world.fluid[at(x, y)] = { ".": 0, s: SAND, w: WATER }[letter];
+        world.fluid[at(x, y)] = { ".": 0, s: SAND, w: WATER, c: SLUMP }[letter];
     }));
     const picture = () => lines.map((line, y) => [...line].map((_, x) => {
-        return world.rock[at(x, y)] === EMPTY ? ".sw"[world.fluid[at(x, y)]] : "#";
+        return world.rock[at(x, y)] === EMPTY ? ".swc"[world.fluid[at(x, y)]] : "#";
     }).join(""));
     const fluids = createFluids();
     wakeAll(fluids, world);
@@ -31,7 +31,25 @@ function settle({ world, fluids }, occupied = []) {
     assert.fail("still moving after 1000 steps");
 }
 
-test("sand falls and piles up", () => {
+test("clay piles up as steeply as it can", () => {
+    const pit = carve([
+        "..c..",
+        "..c..",
+        "..c..",
+        "..c..",
+        "....."
+    ]);
+    settle(pit);
+    assert.deepEqual(pit.picture(), [
+        ".....",
+        ".....",
+        ".....",
+        "..c..",
+        ".ccc."
+    ]);
+});
+
+test("sand falls and spreads out", () => {
     const pit = carve([
         "..s..",
         "..s..",
@@ -44,8 +62,8 @@ test("sand falls and piles up", () => {
         ".....",
         ".....",
         ".....",
-        "..s..",
-        ".sss."
+        ".....",
+        ".ssss"
     ]);
 });
 
@@ -176,4 +194,20 @@ test("a messy map settles, keeping every grain and drop and sparing the robot", 
     wakeAll(fluids, world);
     stepFluids(fluids, world, occupied);
     assert.deepEqual(world.fluid, rest);
+});
+
+test("water under water is pushed along until the pool is level", () => {
+    const pool = carve([
+        "w.....",
+        "w.....",
+        "w....."
+    ]);
+    settle(pool);
+    const [top, middle, bottom] = pool.picture();
+    assert.equal(top, "......");
+    assert.equal(middle, "......");
+    assert.equal(bottom.split("w").length - 1, 3);
+    const wide = carve(["ww..", "ww..", "####"]);
+    settle(wide);
+    assert.deepEqual(wide.picture(), ["....", "wwww", "####"]);
 });

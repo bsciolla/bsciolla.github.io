@@ -15,7 +15,7 @@ function fakeStorage() {
     };
 }
 
-const grids = ["rock", "gem", "fluid", "hitsDone", "revealed"];
+const grids = ["rock", "gem", "fluid", "hitsDone", "revealed", "built", "crack"];
 
 test("a saved game comes back, without what was in progress", () => {
     const storage = fakeStorage();
@@ -26,12 +26,14 @@ test("a saved game comes back, without what was in progress", () => {
     world.fluid[700] = 2;
     world.hitsDone[702] = 7;
     world.revealed[703] = 1;
+    world.built[700] = 3;
+    world.crack[702] = 9;
     world.visible[703] = 1;
     const kept = {
         column: 12, row: 40, facing: "left", cargo: [1, 5, 2], money: 345, hull: 137, lives: 2,
         record: 52, zones: 3, waterMs: 1234.5,
-        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, shocks: 3, jump: 2, lamp: 1, shield: 2 },
-        items: { kit: 3, charge: 4 }
+        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, shocks: 3, jump: 2, claws: 1, jetpack: 2, lamp: 1, shield: 2 },
+        items: { kit: 3, charge: 4, ladder: 2, plateau: 1 }
     };
     const robot = Object.assign(createRobot(), structuredClone(kept));
     robot.held = ["left"];
@@ -102,6 +104,23 @@ test("corrupt data or another version loads as null", () => {
         storage.items.set(key, junk);
         assert.equal(loadGame(storage), null, junk);
     }
+});
+
+test("a save from before ladders and plateaus still loads", () => {
+    const storage = fakeStorage();
+    saveGame(storage, createWorld(1), createRobot());
+    const [key, text] = [...storage.items][0];
+    const data = JSON.parse(text);
+    delete data.built;
+    delete data.crack;
+    delete data.robot.items.ladder;
+    delete data.robot.items.plateau;
+    delete data.robot.upgrades.claws;
+    delete data.robot.upgrades.jetpack;
+    storage.items.set(key, JSON.stringify(data));
+    const loaded = loadGame(storage);
+    assert.equal(loaded.robot.items.ladder, 0);
+    assert.ok(loaded.world.built.every(value => value === 0));
 });
 
 test("without storage, or with one that throws, nothing breaks", () => {

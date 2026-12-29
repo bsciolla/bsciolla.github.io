@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import {
-    createRobot, occupiedCells, place, placeCharge, press, release, stats, update, useKit
+    createRobot, occupiedCells, place, placeCharge, placeLadder, placePlateau, press, pressJump, release, releaseJump, stats, update, useKit
 } from "../digger/robot.js";
 import { look } from "../digger/fog.js";
 import { generateWorld } from "../digger/generate.js";
@@ -101,12 +101,20 @@ test("random play breaks none of the rules", () => {
                 const index = pick(open.filter(cell => !isSolid(world, cell)));
                 place(robot, index % world.columns, Math.floor(index / world.columns));
                 robot.upgrades.drill = 5;
+                robot.upgrades.claws = 2;
+                robot.upgrades.jetpack = 2;
                 robot.items.charge = 5;
+                robot.items.ladder = 5;
+                robot.items.plateau = 5;
             }
             if (random() < 0.08) press(robot, pick(["up", "down", "down", "left", "right"]));
             if (random() < 0.05) release(robot, pick(["up", "down", "left", "right"]));
             if (random() < 0.02) robot.grip = !robot.grip;
+            if (random() < 0.03) pressJump(robot);
+            if (random() < 0.05) releaseJump(robot);
             if (random() < 0.004) placeCharge(robot, world);
+            if (random() < 0.004) placeLadder(robot, world);
+            if (random() < 0.004) placePlateau(robot, world);
             if (random() < 0.002) useKit(robot) || repairAll(robot);
             if (random() < 0.01) menuKey(menu, robot, pick(["Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft"]));
             if (menu.open === "pause") menu.open = null;
@@ -118,7 +126,7 @@ test("random play breaks none of the rules", () => {
                 const event = robot.events[i];
                 seen.add(event.cause ? `${event.type}:${event.cause}` : event.type);
                 if (event.type === "opened") wake(fluids, world, event.index);
-                notice(hazards, world, event);
+                notice(hazards, world, event, robot);
             }
             robot.events.length = 0;
             updateFluids(fluids, world, ms, occupiedCells(robot, world));
@@ -140,7 +148,7 @@ test("random play breaks none of the rules", () => {
     }
     // The run went far enough to mean something.
     for (const happening of ["broke", "landed", "washed", "rescued", "exploded:charge", "exploded:gas",
-        "hurt:charge", "hurt:fall", "hurt:gas", "hurt:heat", "hurt:rubble"]) {
+        "hurt:charge", "hurt:earth", "hurt:fall", "buried", "hurt:gas", "hurt:heat", "hurt:rubble"]) {
         assert.ok(seen.has(happening), happening);
     }
 });

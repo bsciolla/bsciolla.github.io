@@ -1,7 +1,7 @@
 // Sand and water, a step at a time. Only the cells in `active`, those near a recent change, are looked
 // at, so a map at rest costs nothing. A step swaps values in world.fluid and does nothing else to it.
 import { config } from "./config.js";
-import { EMPTY, SAND, WATER, cellIndex, isInside } from "./world.js";
+import { EMPTY, SAND, SLUMP, WATER, cellIndex, isGranular, isInside } from "./world.js";
 
 const LATER = -1;   // no move this step, but one may be possible at the next
 
@@ -16,7 +16,7 @@ export function createFluids() {
 // Something changed at `index`. What can move because of it is in that row or the one above, no
 // further away than water looks for a drop.
 export function wake(fluids, world, index) {
-    const reach = Math.max(config.waterDropReach, 1);
+    const reach = Math.max(config.waterDropReach, config.sandDropReach, 1);
     const column = index % world.columns;
     const row = Math.floor(index / world.columns);
     for (let y = row - 1; y <= row; y++) {
@@ -64,7 +64,8 @@ function moveCell(fluids, world, column, row, step) {
     if (step.moved.has(index)) return;   // one move per step
     const fluid = world.fluid[index];
     let target = null;
-    if (fluid === SAND) target = sandTarget(world, column, row, step);
+    if (fluid === SAND) target = sandTarget(world, column, row, step, config.sandDropReach);
+    else if (fluid === SLUMP) target = sandTarget(world, column, row, step, 0);
     else if (fluid === WATER) target = waterTarget(world, column, row, step);
     if (target === LATER) return;
     fluids.active.delete(index);
@@ -76,37 +77,52 @@ function moveCell(fluids, world, column, row, step) {
     if (world.fluid[index]) step.moved.add(index);
     fluids.active.add(target);
     wake(fluids, world, index);
+    // Water arriving on top of water can push it along.
+    const under = target + world.columns;
+    if (under < world.fluid.length && world.fluid[under]) fluids.active.add(under);
 }
 
-// Below, else diagonally below. Sand goes through water, but never into the robot.
-function sandTarget(world, column, row, step) {
+// Below, else diagonally below, else, for sand, along the top of a heap towards a drop within `reach`.
+// Sand and clay go through water, but never into the robot.
+function sandTarget(world, column, row, step, reach) {
     for (const dx of [0, step.side, -step.side]) {
         // Never round a corner of rock, so that a closed pocket stays closed.
         if (!isHollow(world, column + dx, row) || !isHollow(world, column + dx, row + 1)) continue;
         const target = cellIndex(world, column + dx, row + 1);
-        if (world.fluid[target] === SAND || step.occupied.has(target)) continue;
+        if (isGranular(world.fluid[target]) || step.occupied.has(target)) continue;
         return step.moved.has(target) ? LATER : target;
     }
-    return null;
+    return reach ? slide(world, column, row, step, reach) : null;
+}
+
+// One cell along, towards the nearest drop.
+function slide(world, column, row, step, reach) {
+    const first = dropDistance(world, column, row, step.side, reach);
+    const second = dropDistance(world, column, row, -step.side, reach);
+    if (first === Infinity && second === Infinity) return null;
+    const target = cellIndex(world, column + (first <= second ? step.side : -step.side), row);
+    return step.occupied.has(target) && isGranular(world.fluid[cellIndex(world, column, row)]) ? null : target;
 }
 
 // Below, else diagonally below, else one cell along the row towards the nearest drop. Without a drop
-// in reach it stays put, so it can't slosh about for ever.
+// in reach it stays put, unless there is water on top of it, which then pushes it along: pools level
+// out, and it can't slosh about for ever.
 function waterTarget(world, column, row, step) {
     for (const dx of [0, step.side, -step.side]) {
         if (isHollow(world, column + dx, row) && isOpen(world, column + dx, row + 1)) {
             return cellIndex(world, column + dx, row + 1);
         }
     }
-    const first = dropDistance(world, column, row, step.side);
-    const second = dropDistance(world, column, row, -step.side);
-    if (first === Infinity && second === Infinity) return null;
-    return cellIndex(world, column + (first <= second ? step.side : -step.side), row);
+    const downhill = slide(world, column, row, step, config.waterDropReach);
+    if (downhill !== null || !isInside(world, column, row - 1)) return downhill;
+    if (world.fluid[cellIndex(world, column, row - 1)] !== WATER) return null;
+    const side = [step.side, -step.side].find(dx => isOpen(world, column + dx, row));
+    return side === undefined ? null : cellIndex(world, column + side, row);
 }
 
 // How far the nearest drop is on one side, going through open cells; Infinity if there is none in reach.
-function dropDistance(world, column, row, side) {
-    for (let distance = 1; distance <= config.waterDropReach; distance++) {
+function dropDistance(world, column, row, side, reach) {
+    for (let distance = 1; distance <= reach; distance++) {
         const x = column + side * distance;
         if (!isOpen(world, x, row)) break;
         if (isOpen(world, x, row + 1)) return distance;

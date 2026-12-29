@@ -1,8 +1,10 @@
 // PixiJS comes from the page as the global PIXI. Nothing here touches it until createRenderer runs.
 import { config } from "./config.js";
-import { EMPTY, FLOOR, ROCK, SAND, WATER, cellIndex, damage, isInside } from "./world.js";
+import { cellMs } from "./hazards.js";
+import { EMPTY, FLOOR, LADDER, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isGranular, damage, isInside, isSolid } from "./world.js";
 import { isRevealed, isVisible } from "./fog.js";
-import { position, touches } from "./robot.js";
+import { position, stats, touches } from "./robot.js";
+import { blowApart, flightMs, poseAt } from "./shards.js";
 
 const towards = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // top, right, bottom, left: a quarter turn apart
@@ -14,6 +16,8 @@ const frontWaterAlpha = 0.35;  // second coat of water, drawn over the robot
 const skyRows = 8;             // above the map, more than the highest jump
 const shakeMs = 140;           // after a drill hit
 const blastMs = 320;           // the flash of an explosion
+const shardFadeMs = 300;       // the end of a shard's flight, spent vanishing
+const mostBursts = 30;         // blocks in pieces at the same time
 const hurtMs = 400;            // the red flash after a blow
 const heatMs = 400;            // how long one burn keeps the gentle pulse going
 
@@ -21,6 +25,9 @@ const heatMs = 400;            // how long one burn keeps the gentle pulse going
 export function cameraOffset(focus, viewSize, worldSize) {
     return Math.min(Math.max(focus - viewSize / 2, 0), worldSize - viewSize);
 }
+
+// The remainder, never negative.
+const wrap = (value, count) => ((value % count) + count) % count;
 
 // Which of the three drawings a rock cell uses: scattered, but the same on every visit.
 function variant(column, row) {
@@ -71,6 +78,38 @@ function canvasTexture(width, height, draw) {
     canvas.height = height;
     draw(canvas.getContext("2d"));
     return PIXI.Texture.from(canvas);
+}
+
+// What is lost when it runs dry, as it drifts off the robot.
+function jetpackMark(pen) {
+    pen.lineWidth = 3;
+    pen.strokeStyle = "#1d1915";
+    for (const x of [8, 26]) {
+        pen.fillStyle = "#4fd1ff";
+        pen.beginPath();
+        pen.roundRect(x, 6, 14, 28, 7);
+        pen.fill();
+        pen.stroke();
+        pen.fillStyle = "#77716a";
+        pen.fillRect(x + 3, 34, 8, 8);
+        pen.strokeRect(x + 3, 34, 8, 8);
+    }
+    pen.fillRect(20, 16, 8, 6);
+}
+
+function clawMark(pen) {
+    pen.lineCap = "round";
+    for (const [width, color] of [[9, "#1d1915"], [5, "#ffa53a"]]) {
+        pen.lineWidth = width;
+        pen.strokeStyle = color;
+        for (const x of [10, 24, 38]) {
+            pen.beginPath();
+            pen.moveTo(24, 40);
+            pen.quadraticCurveTo(x, 26, x, 14);
+            pen.lineTo(x + 5, 8);
+            pen.stroke();
+        }
+    }
 }
 
 // A strip fading from dark to clear: the shadow that rock casts into a tunnel.
@@ -171,6 +210,35 @@ const marks = {
     }
 };
 
+// What the player lays, painted in code, in 48ths of a cell.
+function builtTexture(mark) {
+    const edge = config.cellSize * 2;
+    return canvasTexture(edge, edge, pen => {
+        pen.scale(edge / 48, edge / 48);
+        mark(pen);
+    });
+}
+
+function ladderMark(pen) {
+    for (const y of [6, 18, 30, 42]) trace(pen, "#b9853f", 3, [13, y], [35, y]);
+    for (const x of [13, 35]) trace(pen, "#d9a55a", 4, [x, 0], [x, 48]);
+}
+
+function plateauMark(pen) {
+    pen.fillStyle = "#2a9d8f";
+    pen.fillRect(0, 41, 48, 7);
+    trace(pen, "#8ee0d4", 2, [0, 42], [48, 42]);
+    trace(pen, "#14524a", 2, [24, 43], [24, 48]);
+}
+
+// The posts a plateau puts up against a ceiling.
+function propMark(pen) {
+    for (const x of [7, 41]) trace(pen, "#8a5a2b", 5, [x, 0], [x, 42]);
+    trace(pen, "#b9853f", 4, [3, 2], [45, 2]);
+    trace(pen, "#6d451f", 3, [7, 16], [18, 3]);
+    trace(pen, "#6d451f", 3, [41, 16], [30, 3]);
+}
+
 // A cell-sized stand-in with those marks, over a flat colour if one is given; null without marks.
 function standIn(key, color) {
     if (!marks[key]) return null;
@@ -218,19 +286,25 @@ export async function createRenderer(parent, world) {
         width: config.viewWidth,
         height: config.hudHeight + config.viewHeight,   // text line above the view
         background: config.colors.tunnel,
-        antialias: true
+        antialias: false,
+        autoStart: false   // main.js runs the frames
     });
     const art = await loadArt();
     const standIns = config.rocks.map(rock => standIn(rock.key, rock.color));
     const chargeArt = art.charge ?? standIn("charge");
     const dot = dotTexture();
+    const lost = { jetpack: canvasTexture(48, 48, jetpackMark), claws: canvasTexture(48, 48, clawMark) };
+    const ladderArt = builtTexture(ladderMark);
+    const plateauArt = builtTexture(plateauMark);
+    const propArt = builtTexture(propMark);
     parent.appendChild(app.canvas);
 
-    // Back to front: the cells, the base, the robot, falling rubble, charges, the water over all
+    // Back to front: the cells, the base, the shards of broken blocks, the robot, falling rubble, charges, the water over all
     // of those, then lights and flying bits.
     const scene = new PIXI.Container();
     const ground = new PIXI.Container();
     const base = new PIXI.Sprite();
+    const debris = new PIXI.Container();
     const robotNode = new PIXI.Container();
     const rubble = spritePool(sprite => sprite.anchor.set(0.5));
     const charges = spritePool(sprite => sprite.anchor.set(0.5));
@@ -243,7 +317,7 @@ export async function createRenderer(parent, world) {
     const sky = new PIXI.Sprite();
     paint(sky, null, config.colors.sky, worldWidth, skyRows * size);
     sky.position.set(0, -skyRows * size);
-    scene.addChild(sky, ground, base, robotNode, rubble.layer, charges.layer, wading, lights.layer, effects);
+    scene.addChild(sky, ground, base, debris, robotNode, rubble.layer, charges.layer, wading, lights.layer, effects);
     app.stage.addChild(scene);   // the top bar, added later, covers what scrolls up behind it
 
     // Over the view when the robot is hurt.
@@ -290,7 +364,14 @@ export async function createRenderer(parent, world) {
         grip.visible = false;
         return grip;
     });
-    robotNode.addChild(wheels, body, drill, ...grips);
+    // The earth it is stuck under, and the thrust left while some has been used.
+    const mound = new PIXI.Sprite();
+    mound.anchor.set(0.5);
+    const jetBar = new PIXI.Graphics().rect(0, 0, size * 0.7, 4).fill(0xffffff);
+    jetBar.position.set(-size * 0.35, -size * 0.68);
+    const gripBar = new PIXI.Graphics().rect(0, 0, size * 0.7, 4).fill(0xffffff);
+    gripBar.position.set(-size * 0.35, -size * 0.56);
+    robotNode.addChild(wheels, body, drill, ...grips, mound, jetBar, gripBar);
 
     // Only enough cells to cover the view; they are moved and repainted as the camera travels.
     const columnsShown = Math.ceil(config.viewWidth / size) + 1;
@@ -310,16 +391,22 @@ export async function createRenderer(parent, world) {
         });
         const fluid = new PIXI.Sprite();
         const crack = new PIXI.Sprite();
+        const ladder = new PIXI.Sprite(ladderArt);
+        const plateau = new PIXI.Sprite(plateauArt);
+        const prop = new PIXI.Sprite(propArt);
+        ladder.setSize(size);
+        plateau.setSize(size);
+        prop.setSize(size);
         const shade = new PIXI.Sprite();
         paint(shade, null, 0x000000, size);
         const gem = new PIXI.Sprite();
         gem.anchor.set(0.5);
         gem.position.set(size / 2, size / 2);
-        root.addChild(block, ...shadows, fluid, crack, shade, gem);   // the gem stays bright in the dark
+        root.addChild(block, ...shadows, prop, ladder, plateau, fluid, crack, shade, gem);   // the gem stays bright in the dark
         ground.addChild(root);
         const water = new PIXI.Sprite();
         wading.addChild(water);
-        cells.push({ root, block, shadows, fluid, crack, shade, gem, water });
+        cells.push({ seen: [], root, block, shadows, prop, ladder, plateau, fluid, crack, shade, gem, water });
     }
 
     // A gem at the given size; without its drawing, a small diamond of its colour.
@@ -332,7 +419,7 @@ export async function createRenderer(parent, world) {
     // The drawing of a rock. Rubble looks the same all the way down its column, so falling doesn't
     // change it.
     function rockArt(rock, column, row) {
-        return art.rocks[rock - 1][variant(column, rock === ROCK.rubble ? 0 : row)] ?? standIns[rock - 1];
+        return art.rocks[rock - 1][variant(column, [ROCK.rubble, ROCK.loose, ROCK.crumbly, ROCK.boulder].includes(rock) ? 0 : row)] ?? standIns[rock - 1];
     }
 
     const columnOf = index => index % world.columns;
@@ -341,12 +428,32 @@ export async function createRenderer(parent, world) {
 
     const falling = new Set();   // cells whose rock is on its way down
     const shaking = new Map();   // cells whose rock is about to be: index to ms left
+    let trembling = new Map();   // fractured cells just shaken
 
     // Whether the player can see that there is rock here.
     function showsRock(column, row) {
         if (!isInside(world, column, row) || !isRevealed(world, column, row)) return false;
         const index = cellIndex(world, column, row);
         return world.rock[index] !== EMPTY && !falling.has(index);
+    }
+
+    // Repaints a cell only if something it shows has changed since last time.
+    function refreshCell(cell, column, row) {
+        const now = appearance(column, row);
+        if (now && now.every((value, n) => value === cell.seen[n])) return;
+        cell.seen = now ?? [];
+        drawCell(cell, column, row);
+    }
+
+    // Everything drawCell goes by, or null for a cell in motion, always repainted.
+    function appearance(column, row) {
+        if (!isInside(world, column, row)) return [column, row];
+        const index = cellIndex(world, column, row);
+        if (shaking.has(index) || trembling.has(index)) return null;
+        let flags = isRevealed(world, column, row) | isVisible(world, column, row) << 1 | falling.has(index) << 2;
+        sides.forEach(([dx, dy], n) => { flags |= showsRock(column + dx, row + dy) << (n + 3); });
+        return [column, row, flags, world.rock[index], world.fluid[index], world.gem[index], world.hitsDone[index],
+            world.built[index], world.crack[index]];
     }
 
     function drawCell(cell, column, row) {
@@ -371,6 +478,10 @@ export async function createRenderer(parent, world) {
             x += Math.sin(time * 0.09 + index) * reach;
             y += Math.sin(time * 0.13 + index) * reach / 2;
         }
+        if (known && trembling.has(index)) {   // a shaken crack
+            x += Math.sin(time * 0.2 + index) * 1.6;
+            y += Math.cos(time * 0.17 + index);
+        }
         cell.root.position.set(x, y);
 
         if (!known) paint(cell.block, null, config.colors.fog, size);
@@ -379,14 +490,23 @@ export async function createRenderer(parent, world) {
             paint(cell.block, rockArt(rock, column, row), config.rocks[rock - 1].color, size);
         } else paint(cell.block, null, row === 0 ? config.colors.sky : config.colors.tunnel, size);
 
-        const hollow = known && rock === EMPTY && row > 0 && flow !== SAND;
+        const hollow = known && rock === EMPTY && row > 0 && !isGranular(flow);
         cell.shadows.forEach((shadow, n) => {
             shadow.visible = hollow && showsRock(column + sides[n][0], row + sides[n][1]);
         });
 
+        const built = known && rock === EMPTY && !isGranular(flow) ? world.built[index] : 0;
+        cell.ladder.visible = (built & LADDER) !== 0;
+        cell.plateau.visible = (built & PLATEAU) !== 0;
+        cell.prop.visible = cell.plateau.visible && showsRock(column, row - 1);
+
         cell.fluid.visible = flow > 0;
         cell.fluid.alpha = flow === WATER && !art.water ? 0.7 : 1;
         if (flow === SAND) paint(cell.fluid, art.sand, config.colors.sand, size);
+        if (flow === SLUMP) {
+            paint(cell.fluid, rockArt(ROCK.clay, column, row), config.rocks[ROCK.clay - 1].color, size);
+            cell.fluid.tint = art.rocks[ROCK.clay - 1][0] ? 0xece4e0 : cell.fluid.tint;   // barely paler than clay
+        }
         if (flow === WATER) {
             paint(cell.fluid, art.water, config.colors.water, size);
             paint(cell.water, art.water, config.colors.water, size);
@@ -395,8 +515,12 @@ export async function createRenderer(parent, world) {
         }
 
         const wear = rock === EMPTY ? 0 : damage(world, index);
-        const cracks = art.cracks[crackAt.filter(threshold => wear >= threshold).length];
-        cell.crack.visible = wear > 0 && cracks !== null;
+        // A fracture shows before the drill has touched it, and widens as its stress grows.
+        const stress = rock === EMPTY || rock === FLOOR ? 0 : world.crack[index];
+        const stage = Math.max(crackAt.filter(threshold => wear >= threshold).length,
+            stress ? Math.floor((stress - 1) * 3 / config.tremor.breaks) : 0);
+        const cracks = art.cracks[stage];
+        cell.crack.visible = (wear > 0 || stress > 0) && cracks !== null;
         if (cell.crack.visible) paint(cell.crack, cracks, 0xffffff, size);
 
         // One black sheet does both: a slight darkening of worn rock (more if there are no cracks
@@ -466,6 +590,72 @@ export async function createRenderer(parent, world) {
         }
     }
 
+    let bursts = [];               // blocks in pieces: { flight, meshes, age }
+    const spareMeshes = [];
+    const geometries = new Map();   // of each shard, made when first seen
+
+    function geometryOf(shard) {
+        if (!geometries.has(shard)) {
+            const { corners, x, y } = shard;
+            geometries.set(shard, new PIXI.MeshGeometry({
+                positions: new Float32Array(corners.flat()),
+                uvs: new Float32Array(corners.flatMap(([cx, cy]) => [cx + x, cy + y])),
+                indices: new Uint32Array(corners.slice(2).flatMap((_, n) => [0, n + 1, n + 2]))
+            }));
+        }
+        return geometries.get(shard);
+    }
+
+    // What shards bounce off: rock and sand, the sides and the bottom of the map, but not the sky.
+    const stops = (column, row) => (isInside(world, column, row)
+        ? isSolid(world, cellIndex(world, column, row))
+        : row >= 0 || column < 0 || column >= world.columns);
+
+    // Sends the block that was in a cell flying, in pieces of its own drawing.
+    function breakUp({ index, material }, color) {
+        const column = columnOf(index);
+        const row = rowOf(index);
+        const rock = config.rocks.findIndex(({ key }) => key === material) + 1;
+        const texture = rock ? rockArt(rock, column, row) : art.sand;
+        const flight = blowApart(column, row, stops);
+        const meshes = flight.shards.map(shard => {
+            const geometry = geometryOf(shard);
+            const mesh = spareMeshes.pop() ?? debris.addChild(new PIXI.Mesh({ geometry, texture: PIXI.Texture.WHITE }));
+            mesh.geometry = geometry;
+            mesh.texture = texture ?? PIXI.Texture.WHITE;
+            const light = Math.round(255 * (0.75 + Math.random() * 0.25));   // so that they stand apart
+            mesh.tint = texture ? light * 0x10101 : color;
+            mesh.visible = true;
+            return mesh;
+        });
+        if (bursts.length >= mostBursts) clearBurst(bursts.shift());
+        bursts.push({ flight, meshes, age: 0 });
+    }
+
+    function clearBurst({ meshes }) {
+        for (const mesh of meshes) mesh.visible = false;
+        spareMeshes.push(...meshes);
+    }
+
+    function drawShards(ms) {
+        bursts = bursts.filter(burst => {
+            burst.age += ms;
+            if (burst.age < flightMs) return true;
+            clearBurst(burst);
+            return false;
+        });
+        for (const { flight, meshes, age } of bursts) {
+            const left = Math.min((flightMs - age) / shardFadeMs, 1);
+            meshes.forEach((mesh, n) => {
+                const { x, y, angle } = poseAt(flight, n, age);
+                mesh.position.set(x * size, y * size);
+                mesh.rotation = angle;
+                mesh.scale.set(size * (0.5 + left / 2));
+                mesh.alpha = left;
+            });
+        }
+    }
+
     function cellCentre(index) {
         return {
             x: (columnOf(index) + 0.5) * size,
@@ -506,7 +696,8 @@ export async function createRenderer(parent, world) {
             x += (robotAt.x - x) * 0.4;
             y += (robotAt.y - y) * 0.4;
         }
-        for (let i = 0; i < (event.blast ? 5 : broke ? 14 : 4); i++) {
+        if (broke) breakUp(event, color);
+        for (let i = 0; i < (event.blast ? 2 : broke ? 5 : 4); i++) {
             chip(x, y, color, broke ? 0.16 : 0.1, 3 + Math.random() * (broke ? 6 : 3));
         }
         if (!event.blast) shake(broke ? 5 : 2);
@@ -570,16 +761,24 @@ export async function createRenderer(parent, world) {
         }
     }
 
-    function drift(event) {
-        const { x, y } = cellCentre(event.index);
-        const sprite = fling(x, y, {
+    function adrift(x, y) {
+        return fling(x, y, {
             vx: Math.random() < 0.5 ? -0.03 : 0.03,
             vy: -0.05,
             gravity: 0,
             spin: 0.002,
             life: 1000
         });
-        paintGem(sprite, event.gem, size * 0.6);
+    }
+
+    function drift(event) {
+        const { x, y } = cellCentre(event.index);
+        paintGem(adrift(x, y), event.gem, size * 0.6);
+    }
+
+    // The jetpack or the claws, gone the way of a washed gem.
+    function giveOut(tool) {
+        if (robotAt) paint(adrift(robotAt.x, robotAt.y), lost[tool], 0xffffff, size * 0.7);
     }
 
     // Burns come many times a second: they keep up one gentle pulse instead of flashing each time.
@@ -598,6 +797,8 @@ export async function createRenderer(parent, world) {
     function settle(wrecked) {
         particles.forEach(drop);
         particles.length = 0;
+        bursts.forEach(clearBurst);
+        bursts = [];
         flashes = [];
         shakeLeft = 0;
         heatLeft = 0;
@@ -614,19 +815,48 @@ export async function createRenderer(parent, world) {
         sprite.alpha = alpha;
     }
 
+    // Dust from shaken cracks over a gap, and wisps from water about to boil.
+    function trickle(hazards, ms) {
+        const chance = ms / 130;
+        for (const index of hazards.trembling.keys()) {
+            const below = index + world.columns;
+            if (!isKnown(index) || world.rock[below] !== EMPTY || Math.random() >= chance) continue;
+            const { x, y } = cellCentre(index);
+            const grain = fling(x + (Math.random() - 0.5) * size * 0.8, y + size / 2, {
+                vx: 0, vy: 0.02, gravity: 0.0006, spin: 0, life: 300 + Math.random() * 300
+            });
+            paint(grain, null, 0xc9b59a, 2 + Math.random() * 2);
+        }
+        for (const { index } of hazards.steaming) {
+            if (isKnown(index) && Math.random() < chance * 2) puff(index, 1, 8);
+        }
+    }
+
+    function puff(index, count, width) {
+        const { x, y } = cellCentre(index);
+        for (let i = 0; i < count; i++) {
+            const cloud = fling(x + (Math.random() - 0.5) * size * 0.6, y, {
+                vx: (Math.random() - 0.5) * 0.14, vy: -0.05 - Math.random() * 0.12, gravity: 0, spin: 0,
+                grow: 0.002, alpha: 0.75, life: 400 + Math.random() * 400
+            });
+            paint(cloud, dot, 0xffffff, width + Math.random() * width);
+        }
+    }
+
     // What hazards.js has going on, and the flashes of what has gone off.
     function drawHazards(hazards, ms) {
-        for (const { index, elapsed } of hazards.falling) {
+        for (const { index, elapsed, way } of hazards.falling) {
             const rock = world.rock[index];
             // Shown too while it drops into view from the dark.
             if (rock === EMPTY || !isKnown(index) && !isKnown(index + world.columns)) continue;
             const column = columnOf(index);
             const row = rowOf(index);
-            const x = (column + 0.5) * size;
-            const y = (row + 0.5 + Math.min(elapsed / config.rubble.fallMs, 1)) * size;
+            const moved = Math.min(elapsed / cellMs({ way }), 1);
+            const x = (column + 0.5 + (way ? way * moved : 0)) * size;
+            const y = (row + 0.5 + (way ? 0 : moved)) * size;
             const block = rubble.take();
             paint(block, rockArt(rock, column, row), config.rocks[rock - 1].color, size);
-            block.rotation = 0;
+            block.rotation = way ? way * moved * Math.PI / 2 : 0;
             block.position.set(x, y);
             if (!isVisible(world, column, row)) block.tint = dimTint;
             if (world.gem[index]) {
@@ -665,7 +895,17 @@ export async function createRenderer(parent, world) {
         lights.finish();
     }
 
-    function drawRobot(robot, x, y) {
+    // What the jetpack throws out.
+    function flame(x, y) {
+        const spark = fling(x + (Math.random() - 0.5) * 14, y + size * 0.45, {
+            vx: (Math.random() - 0.5) * 0.06, vy: 0.15 + Math.random() * 0.12, gravity: 0, spin: 0, life: 180 + Math.random() * 160
+        });
+        paint(spark, dot, 0xffffff, 10 + Math.random() * 10);
+        spark.tint = Math.random() < 0.5 ? 0xffa53a : 0xffe08a;
+        spark.blendMode = "add";
+    }
+
+    function drawRobot(robot, x, y, ms) {
         robotNode.position.set(x, y);
         // Facing up or down, it stays turned the way it last walked.
         if (robot.facing === "left") mirrored = true;
@@ -677,6 +917,20 @@ export async function createRenderer(parent, world) {
         drill.position.set(dx * reach, dy * reach);
         drill.rotation = dy * Math.PI / 2;
         drill.scale.x = dx < 0 ? -drillScale : drillScale;   // mirrored, so that it stays lit from above
+
+        mound.visible = robot.buriedMs > 0;
+        if (mound.visible) {
+            paint(mound, rockArt(ROCK.loose, robot.column, 0), config.rocks[ROCK.loose - 1].color, size, size * 0.6);
+            mound.position.set(Math.sin(time * 0.05) * 1.5, size * 0.2);
+        }
+        const { jetTime, gripTime } = stats(robot);
+        gripBar.visible = gripTime > 0 && !robot.gripSpent && robot.gripMs < gripTime;
+        gripBar.scale.x = robot.gripMs / gripTime;
+        gripBar.tint = 0xffa53a;
+        jetBar.visible = jetTime > 0 && !robot.jetSpent && robot.jetMs < jetTime;
+        jetBar.scale.x = robot.jetMs / jetTime;
+        jetBar.tint = 0x4fd1ff;
+        if (robot.jetting && ms > 0) flame(x, y);
 
         // Clamps show on each side that has a wall to hold.
         grips.forEach((grip, n) => {
@@ -705,6 +959,7 @@ export async function createRenderer(parent, world) {
             shakeLeft = Math.max(0, shakeLeft - ms);
             if (ms > 0) jitter = [Math.random() * 2 - 1, Math.random() * 2 - 1];   // still while paused
 
+            trembling = hazards.trembling;
             falling.clear();
             for (const { index } of hazards.falling) falling.add(index);
             shaking.clear();
@@ -724,13 +979,19 @@ export async function createRenderer(parent, world) {
 
             const firstColumn = Math.floor(cameraX / size);
             const firstRow = Math.floor(cameraTop / size);
+            // Each cell keeps its place in the map while in view, so that only those coming into view
+            // are repainted as the camera travels.
             cells.forEach((cell, n) => {
-                drawCell(cell, firstColumn + n % columnsShown, firstRow + Math.floor(n / columnsShown));
+                const right = wrap(n % columnsShown - firstColumn, columnsShown);
+                const down = wrap(Math.floor(n / columnsShown) - firstRow, rowsShown);
+                refreshCell(cell, firstColumn + right, firstRow + down);
             });
 
-            drawRobot(robot, x, y);
+            drawRobot(robot, x, y, ms);
             drawHazards(hazards, ms);
             animate(ms);
+            drawShards(ms);
+            trickle(hazards, ms);
             drawVeil(ms);
         },
         // What has just happened: the events listed in robot.js, and hazards.js's
@@ -738,7 +999,15 @@ export async function createRenderer(parent, world) {
         notify(event) {
             if (event.type === "hit" || event.type === "broke") burst(event);
             else if (event.type === "washed") drift(event);
+            else if (event.type === "spent") giveOut(event.tool);
             else if (event.type === "exploded") blast(event);
+            else if (event.type === "steam" && isKnown(event.index)) puff(event.index, 16, 16);
+            else if (event.type === "slam" && isKnown(event.index)) {
+                const { x, y } = cellCentre(event.index);
+                const close = robotAt && Math.max(Math.abs(x - robotAt.x), Math.abs(y - robotAt.y)) <= config.tremor.near * size;
+                if (close) shake(Math.min(4 + event.size + event.dropped, 14), 300);
+                dust({ index: event.index, cells: event.size });
+            }
             else if (event.type === "hurt") wound(event);
             else if (event.type === "blocked") sparks(event);
             else if (event.type === "landed" && event.cells >= 2) dust(event);

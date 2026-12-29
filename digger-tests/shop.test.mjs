@@ -5,7 +5,7 @@ import { createRobot, rescue, stats } from "../digger/robot.js";
 import { createWorld } from "../digger/world.js";
 import {
     baseRows, buy, buyItem, closeIfAway, createMenu, menuKey, pauseRows, repairAll, rescueFee, tracks,
-    upgradeCost
+    upgradeCost, baseOrder
 } from "../digger/shop.js";
 
 // A new robot, on the base, with `money`.
@@ -21,13 +21,13 @@ const away = [{ row: 1 }, { column: 0 }, { column: config.baseLastColumn + 1 }, 
 function select(menu, robot, row) {
     menu.open = null;
     menuKey(menu, robot, "Enter");
-    while (baseRows[menu.choice] !== row) menuKey(menu, robot, "ArrowDown");
+    while (menu.rows[menu.choice] !== row) menuKey(menu, robot, "ArrowDown");
 }
 
 test("each level of each track has its price, and there is none past the last", () => {
     for (const track of tracks) {
         const levels = config.upgrades[track].length - 1;
-        const prices = levels === 2 ? config.shortUpgradeCosts : config.upgradeCosts;
+        const prices = config.ownUpgradeCosts[track] ?? (levels === 2 ? config.shortUpgradeCosts : config.upgradeCosts);
         assert.equal(prices.length, levels, track);
 
         const { robot } = setup();
@@ -174,7 +174,7 @@ test("Enter opens the base menu, at the base only", () => {
 });
 
 test("the base menu lists repair, the upgrades and the items, and Enter buys", () => {
-    assert.deepEqual(baseRows, ["repair", ...tracks, "kit", "charge"]);
+    assert.deepEqual(baseRows, ["repair", ...tracks, "kit", "charge", "ladder", "plateau"]);
     const { robot, menu } = setup();
     robot.hull = 50;
     select(menu, robot, "repair");
@@ -186,7 +186,7 @@ test("the base menu lists repair, the upgrades and the items, and Enter buys", (
         assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true });
         assert.equal(robot.upgrades[track], 1, track);
     }
-    for (const kind of ["kit", "charge"]) {
+    for (const kind of ["kit", "charge", "ladder", "plateau"]) {
         select(menu, robot, kind);
         menuKey(menu, robot, "Enter");
         assert.equal(robot.items[kind], 1, kind);
@@ -196,7 +196,7 @@ test("the base menu lists repair, the upgrades and the items, and Enter buys", (
     // Up from the first row is the last one.
     menu.choice = 0;
     menuKey(menu, robot, "ArrowUp");
-    assert.equal(baseRows[menu.choice], "charge");
+    assert.equal(menu.choice, baseRows.length - 1);
 });
 
 test("left and right close the base menu and still drive; other keys pass through", () => {
@@ -229,4 +229,33 @@ test("the base menu closes once the robot has left the base", () => {
     robot.row = 20;
     closeIfAway(menu, robot);
     assert.equal(menu.open, "pause");
+});
+
+test("the base menu opens sorted by price, repair first and what is maxed last", () => {
+    const { robot, menu } = setup();
+    robot.upgrades.motors = config.upgrades.motors.length - 1;
+    robot.items.kit = config.items.kit.max;
+    menuKey(menu, robot, "Enter");
+    assert.equal(menu.rows[0], "repair");
+    assert.deepEqual(menu.rows.slice(-2), ["motors", "kit"]);
+    const price = row => tracks.includes(row) ? upgradeCost(robot, row) : config.items[row].price;
+    const prices = menu.rows.slice(1, -2).map(price);
+    assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
+
+    const order = [...menu.rows];
+    menu.choice = 1;
+    menuKey(menu, robot, "Enter");
+    assert.deepEqual(menu.rows, order, "buying doesn't move the rows");
+    assert.notDeepEqual(baseOrder(robot), []);
+});
+
+test("page keys jump in the base menu and stop at the ends", () => {
+    const { robot, menu } = setup();
+    menuKey(menu, robot, "Enter");
+    menuKey(menu, robot, "PageUp");
+    assert.equal(menu.choice, 0);
+    menuKey(menu, robot, "PageDown");
+    assert.equal(menu.choice, 5);
+    for (let n = 0; n < 4; n++) menuKey(menu, robot, "PageDown");
+    assert.equal(menu.choice, baseRows.length - 1);
 });

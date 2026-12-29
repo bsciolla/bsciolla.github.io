@@ -1,12 +1,12 @@
 import { config } from "./config.js";
 import {
-    createRobot, occupiedCells, placeCharge, press, release, releaseAll, rescue, stats, update, useKit
+    createRobot, occupiedCells, placeCharge, placeLadder, placePlateau, press, pressJump, release, releaseAll, releaseJump, rescue, stats, update, useKit
 } from "./robot.js";
 import { look } from "./fog.js";
 import { generateWorld } from "./generate.js";
 import { createFluids, updateFluids, wake, wakeAll } from "./fluids.js";
 import { createHazards, notice, updateHazards } from "./hazards.js";
-import { closeIfAway, createMenu, menuKey, repairAll } from "./shop.js";
+import { closeIfAway, createMenu, menuKey, repairAll, scrollKeys } from "./shop.js";
 import { clearSave, loadGame, saveGame } from "./save.js";
 import { createRenderer } from "./render.js";
 import { createHud } from "./hud.js";
@@ -39,10 +39,12 @@ async function start() {
         saveGame(storage, world, robot);
         sinceSave = 0;
     };
+    if (!saved) robot.items.ladder = config.startLadders;
     if (!saved) save();   // so that a reload resumes this map
 
+    let running = true;
     const newWorld = () => {
-        renderer.app.ticker.stop();   // or it could save the old world again before the reload
+        running = false;   // or it could save the old world again before the reload
         clearSave(storage);
         location.reload();
     };
@@ -51,10 +53,11 @@ async function start() {
         // Leave browser shortcuts such as Alt+Left alone.
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         const direction = arrows[event.key];
-        if (direction || event.key === "Enter" || event.key === "Escape") event.preventDefault();
+        const scrolls = scrollKeys.includes(event.key);
+        if (direction || scrolls || event.key === "Enter" || event.key === "Escape") event.preventDefault();
         const letter = event.key.toLowerCase();
         if (letter === "q" && !menu.open) robot.grip = true;   // Q on a French keyboard
-        if (event.repeat) return;
+        if (event.repeat && !(menu.open && scrolls)) return;   // only scrolling repeats
 
         const { money, hull } = robot;
         const { used, action } = menuKey(menu, robot, event.key);
@@ -66,16 +69,23 @@ async function start() {
             } else if (robot.money !== money || robot.hull !== hull) save();
         } else if (direction) {
             press(robot, direction);
+        } else if (letter === "d" && !menu.open) {
+            pressJump(robot);
         } else if (letter === "r") {
             if (repairAll(robot)) save();
             else useKit(robot);
         } else if (letter === "c") {
             placeCharge(robot, world);
+        } else if (letter === "l") {
+            if (placeLadder(robot, world)) save();
+        } else if (letter === "p" && !menu.open) {
+            if (placePlateau(robot, world)) save();
         }
     });
     window.addEventListener("keyup", event => {
         if (arrows[event.key]) release(robot, arrows[event.key]);
         if (event.key.toLowerCase() === "q") robot.grip = false;
+        if (event.key.toLowerCase() === "d") releaseJump(robot);
     });
     // Key releases are lost while the window is away.
     window.addEventListener("blur", () => releaseAll(robot));
@@ -96,8 +106,8 @@ async function start() {
                 return;
             }
             if (event.type === "opened") wake(fluids, world, event.index);
-            notice(hazards, world, event);
-            if (event.type === "base") save();
+            notice(hazards, world, event, robot);
+            if (event.type === "base" || event.type === "spent") save();
             renderer.notify(event);
             hud.notify(event);
         }
@@ -114,6 +124,25 @@ async function start() {
         renderer.draw(robot, ms, hazards);
         hud.draw(robot, menu);
     });
+
+    // The ticker is driven from here: its own maxFPS skips frames unevenly.
+    let last = -Infinity;
+    let still = null;   // the row chosen in the pause menu on screen, or null while playing
+    const frame = now => {
+        if (!running) return;
+        requestAnimationFrame(frame);
+        if (now - last < config.minFrameMs) return;
+        last = now;
+        // Paused, nothing moves: drawn again only when the choice changes.
+        const choice = menu.open === "pause" ? menu.choice : null;
+        if (choice !== null && choice === still) {
+            renderer.app.ticker.lastTime = now;   // so that the game doesn't jump ahead afterwards
+            return;
+        }
+        still = choice;
+        renderer.app.ticker.update(now);
+    };
+    requestAnimationFrame(frame);
 }
 
 start();

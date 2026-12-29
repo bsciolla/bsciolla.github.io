@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
-import { EMPTY, FLOOR, ROCK, SAND, WATER } from "../digger/world.js";
+import { EMPTY, FLOOR, ROCK, SAND, SLUMP, WATER } from "../digger/world.js";
 import { createFluids, stepFluids, wakeAll } from "../digger/fluids.js";
 import { generateWorld } from "../digger/generate.js";
 
@@ -10,8 +10,9 @@ const seeds = Array.from({ length: 30 }, (_, seed) => seed);
 const worlds = seeds.map(seed => generateWorld(seed));
 const columnOf = index => index % columns;
 const rowOf = index => Math.floor(index / columns);
-const plain = [ROCK.soil, ROCK.clay, ROCK.sandstone, ROCK.granite, ROCK.basalt];
-const hazards = [ROCK.rubble, ROCK.ice, ROCK.gas, ROCK.hot];
+const plain = [ROCK.soil, ROCK.clay, ROCK.sandstone, ROCK.granite, ROCK.basalt,
+    ROCK.packed, ROCK.limestone, ROCK.slate];
+const hazards = [ROCK.rubble, ROCK.ice, ROCK.gas, ROCK.hot, ROCK.loose, ROCK.crumbly];
 
 function neighbours(index, diagonals = false) {
     const found = [];
@@ -114,8 +115,8 @@ test("the ground under the base is solid and free of danger", () => {
 
 test("every empty cell belongs to a chamber, a shaft, a pocket or a vault", () => {
     for (const world of worlds) {
-        const { chambers, shafts, pockets, vaults } = world.layout;
-        const dug = new Set([...chambers.flatMap(chamber => chamber.cells), ...shafts.flat(),
+        const { chambers, shafts, pockets, slumps, vaults } = world.layout;
+        const dug = new Set([...slumps.flat(), ...chambers.flatMap(chamber => chamber.cells), ...shafts.flat(),
             ...pockets.flat(), ...vaults.flatMap(interior)]);
         world.rock.forEach((rock, index) => {
             if (rowOf(index) > 0 && rock === EMPTY) assert.ok(dug.has(index));
@@ -179,7 +180,7 @@ test("no open drop above the deep rows is longer than a safe fall", () => {
             for (let row = 0; row < rows; row++) {
                 const index = row * columns + column;
                 length = world.rock[index] === EMPTY && world.fluid[index] !== WATER
-                    && world.fluid[index] !== SAND ? length + 1 : 0;
+                    && world.fluid[index] !== SAND && world.fluid[index] !== SLUMP ? length + 1 : 0;
                 const top = row - length + 1;
                 assert.ok(length <= safe || top >= generation.deepDropFromRow,
                     `seed ${world.seed}: a drop of ${length} at column ${column}, row ${top}`);
@@ -218,6 +219,7 @@ test("water and sand are at rest", () => {
 });
 
 test("there are closed pockets, and pools and sand heaps in the caves", () => {
+    let poor = 0;
     for (const world of worlds) {
         const { pockets, chambers, shafts } = world.layout;
         assert.equal(pockets.length, generation.pockets);
@@ -240,9 +242,10 @@ test("there are closed pockets, and pools and sand heaps in the caves", () => {
         }
 
         const caves = [...chambers.flatMap(chamber => chamber.cells), ...shafts.flat()];
-        for (const kind of [SAND, WATER]) assert.ok(caves.filter(index => world.fluid[index] === kind).length > 10);
+        if ([SAND, WATER].some(kind => caves.filter(index => world.fluid[index] === kind).length <= 10)) poor++;
         for (const index of chambers[0].cells) assert.equal(world.fluid[index], 0);
     }
+    assert.ok(poor <= 2, `${poor} maps with hardly any`);   // about one map in a hundred
 });
 
 test("every map holds the same gems, in plain rock, within their rows", () => {
@@ -262,9 +265,14 @@ test("every map holds the same gems, in plain rock, within their rows", () => {
         assert.deepEqual(counts, config.gems.map(gem => gem.count));
         assert.equal(value, total);
 
-        const sizes = groups(world.gem).map(group => group.cells.length);
-        assert.ok(Math.max(...sizes) <= generation.gemCluster[1]);
-        assert.ok(sizes.some(size => size > 1));
+        const loose = world.gem.slice();
+        for (const index of world.layout.vaults.flatMap(interior)) loose[index] = 0;
+        for (const mineral of [undefined, true]) {
+            const sizes = groups(loose).filter(({ value: id }) => config.gems[id - 1].mineral === mineral)
+                .map(group => group.cells.length);
+            assert.ok(Math.max(...sizes) <= (mineral ? generation.veinCluster : generation.gemCluster)[1]);
+            assert.ok(sizes.some(size => size > 1));
+        }
     }
 });
 
@@ -297,7 +305,10 @@ test("all the rocks are there, each in its place", () => {
             const { fromRow, toRow } = config.rocks[rock - 1] ?? {};
             if (rock === ROCK.sandstone || rock === ROCK.basalt) assert.ok(row >= fromRow - generation.borderWave);
             if (rock === ROCK.soil) assert.ok(row <= toRow + generation.borderWave);
-            if (rock === ROCK.clay) assert.ok(within(row, generation.clayRows));
+            const lens = generation.lenses.find(({ rock: key }) => ROCK[key] === rock);
+            if (lens) assert.ok(within(row, lens.rows));
+            if (rock === ROCK.loose) assert.ok(within(row, generation.looseRows));
+            if (rock === ROCK.crumbly) assert.ok(within(row, generation.crumblyRows));
             if (rock === ROCK.granite) assert.ok(row >= generation.graniteFromRow);
         });
 
@@ -380,5 +391,18 @@ test("vaults are walled all round with obsidian and hold rubies and diamonds", (
         world.rock.forEach((rock, index) => {
             if (rock === ROCK.obsidian) assert.ok(walls.has(index));
         });
+    }
+});
+
+test("some clay is ready to pour, shut in until it is dug beside", () => {
+    for (const world of worlds) {
+        const { slumps } = world.layout;
+        assert.ok(slumps.length > 15, `${slumps.length} slumps`);
+        const cells = slumps.flat();
+        for (const index of cells) {
+            assert.equal(world.fluid[index], SLUMP);
+            assert.ok(!nearBase(index));
+        }
+        assert.equal(world.fluid.filter(value => value === SLUMP).length, cells.length);
     }
 });

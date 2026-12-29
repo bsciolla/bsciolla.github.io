@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { EMPTY, FLOOR, ROCK, SAND, WATER, breakCell, cellIndex, createWorld, materialAt } from "../digger/world.js";
-import { createRobot, place, placeCharge } from "../digger/robot.js";
+import { createRobot, place, placeCharge, press, update } from "../digger/robot.js";
 import { createHazards, notice, updateHazards } from "../digger/hazards.js";
 
 const { shakeMs, fallMs, triggerDepth } = config.rubble;
@@ -22,7 +22,7 @@ function setup() {
     const stand = (column, row) => place(robot, column, row);
     const drain = () => {
         for (let i = 0; i < robot.events.length; i++) {
-            notice(hazards, world, robot.events[i]);
+            notice(hazards, world, robot.events[i], robot);
             log.push(robot.events[i]);
         }
         robot.events.length = 0;
@@ -74,7 +74,7 @@ test("a broken neighbour, diagonals counting, shakes it; further away doesn't", 
     for (const [x, y] of [[9, 9], [11, 10], [11, 11], [10, 9]]) {
         const cave = ceiling();
         cave.drill(x, y);
-        assert.deepEqual(cave.hazards.shaking, [{ index: cave.at(10, 10), left: shakeMs }], `${x},${y}`);
+        assert.deepEqual(cave.hazards.shaking.map(({ index, left }) => [index, left]), [[cave.at(10, 10), shakeMs]], `${x},${y}`);
     }
     const cave = ceiling();
     cave.drill(12, 10);
@@ -100,13 +100,13 @@ test("it shakes, then falls a cell at a time and comes to rest", () => {
 
     run(1);
     assert.deepEqual(hazards.shaking, []);
-    assert.deepEqual(hazards.falling, [{ index: at(10, 10), elapsed: 0 }]);
+    assert.deepEqual(hazards.falling.map(({ index, elapsed }) => [index, elapsed]), [[at(10, 10), 0]]);
     run(fallMs - 1);
     assert.ok(isRock(10, 10, "rubble"));
     run(1);
     assert.ok(isRock(10, 10));
     assert.ok(isRock(10, 11, "rubble"));
-    assert.deepEqual(hazards.falling, [{ index: at(10, 11), elapsed: 0 }]);
+    assert.deepEqual(hazards.falling.map(({ index, elapsed }) => [index, elapsed]), [[at(10, 11), 0]]);
     assert.equal(of("opened").at(-1).index, at(10, 10));
 
     run(2 * fallMs);
@@ -208,7 +208,7 @@ test("rubble that falls behind another doesn't stop in mid-air", () => {
         for (let row = 11; row <= 16; row++) put(10, row);
         put(10, 9, "rubble");
         put(10, 10, "rubble");
-        hazards.falling.push({ index: at(10, 9), elapsed: gap }, { index: at(10, 10), elapsed: 0 });
+        hazards.falling.push({ index: at(10, 9), elapsed: gap, group: {} }, { index: at(10, 10), elapsed: 0, group: {} });
         for (let i = 0; i < 100; i++) run(10);
         assert.ok(isRock(10, 16, "rubble"), `gap ${gap}`);
         assert.ok(isRock(10, 15, "rubble"), `gap ${gap}`);
@@ -417,4 +417,55 @@ test("rubble resting on rubble comes loose when the lower one falls away", () =>
     assert.equal(world.rock[at(10, 9)], ROCK.rubble);
     assert.equal(world.rock[at(10, 8)], ROCK.rubble);
     assert.equal(world.rock[at(10, 6)], EMPTY);
+});
+
+test("loose earth caves in once undermined, and buries the robot until it gets out", () => {
+    const world = createWorld(1);
+    const at = (column, row) => row * world.columns + column;
+    for (const row of [10, 11, 12]) world.rock[at(10, row)] = 0;
+    world.rock[at(10, 9)] = ROCK.loose;
+    const robot = createRobot();
+    place(robot, 10, 12);
+    const hazards = createHazards();
+    let buried = false;
+    for (let time = 0; time < 1500 && !buried; time += 16) {
+        update(robot, world, 16);
+        updateHazards(hazards, world, 16, robot);
+        buried = robot.events.some(event => event.type === "buried");
+    }
+    assert.ok(buried);
+    assert.equal(robot.hull, 100 - config.loose.damage);
+    press(robot, "left");
+    const { x } = robot;
+    update(robot, world, 100);
+    assert.equal(robot.x, x, "stuck");
+    for (let n = 0; n < 6; n++) press(robot, "left");
+    update(robot, world, 100);
+    assert.ok(robot.x < x, "out");
+});
+
+test("cracked earth comes down and buries too, and poured clay is soft to a blast", () => {
+    const world = createWorld(1);
+    const at = (column, row) => row * world.columns + column;
+    for (const row of [10, 11, 12]) world.rock[at(10, row)] = 0;
+    world.rock[at(10, 9)] = ROCK.crumbly;
+    const robot = createRobot();
+    place(robot, 10, 12);
+    const hazards = createHazards();
+    let buried = false;
+    for (let time = 0; time < 2000 && !buried; time += 16) {
+        update(robot, world, 16);
+        updateHazards(hazards, world, 16, robot);
+        buried = robot.events.some(event => event.type === "buried");
+    }
+    assert.ok(buried);
+    assert.equal(robot.hull, 100 - config.crumbly.damage);
+
+    world.rock[at(20, 20)] = 0;
+    world.fluid[at(20, 20)] = 3;
+    assert.equal(materialAt(world, at(20, 20)), "clay");
+    robot.events.length = 0;
+    hazards.pending.push({ index: at(21, 20), left: 0 });
+    updateHazards(hazards, world, 16, robot);
+    assert.equal(world.fluid[at(20, 20)], 0);
 });

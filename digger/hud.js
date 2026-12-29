@@ -8,18 +8,20 @@ import {
 
 const names = {
     repair: "Repair", motors: "Motors", drill: "Drill", cargo: "Cargo", hull: "Hull",
-    shocks: "Shock absorbers", jump: "Jump", lamp: "Lamp", shield: "Heat shield",
-    kit: "Repair kit", charge: "Charge",
+    shocks: "Shock absorbers", jump: "Jump", claws: "Climbing claws", jetpack: "Jetpack", lamp: "Lamp", shield: "Heat shield",
+    kit: "Repair kit", charge: "Charge", ladder: "Ladder", plateau: "Plateau",
     continue: "Continue", rescue: "Call rescue", newWorld: "New world"
 };
 // What the values of each upgrade count.
 const units = {
-    motors: "ms per cell", drill: "ms per hit", cargo: "gems", hull: "points",
-    shocks: "cells of safe fall", jump: "cells high", lamp: "sight", shield: "per s on hot rock"
+    motors: "ms per cell", drill: "ms per hit", cargo: "finds", hull: "points",
+    shocks: "cells of safe fall", jump: "cells high", claws: "ms of wall grip (Q)", jetpack: "ms of thrust (D in the air)", lamp: "sight", shield: "per s on hot rock"
 };
 const itemEffects = {
     kit: `+${config.items.kit.repair} hull · R`,
-    charge: "blows up rock · C"
+    charge: "blows up rock · C",
+    ladder: "climb a shaft, 10 cells · L",
+    plateau: "floor, or prop for a ceiling · P"
 };
 
 const white = 0xffffff;
@@ -34,12 +36,12 @@ const hullWidth = 110;
 
 const panelWidth = 580;
 const rowHeight = 28;
-const sectionGap = 8;       // between repair, upgrades and items
+const sectionGap = 8;       // under repair
 const padding = 8;
 
 // Where a row of the base menu starts, inside the panel.
 function rowY(n) {
-    return padding + n * rowHeight + sectionGap * ((n > 0) + (n > tracks.length));
+    return padding + n * rowHeight + sectionGap * (n > 0);
 }
 
 // What a row of the base menu says, and whether Enter would buy anything.
@@ -128,6 +130,7 @@ export function createHud(app) {
     const cargo = label(app.stage, 360, 6);
     const kits = label(app.stage, 472, 6);
     const charges = label(app.stage, 534, 6);
+    const laid = label(app.stage, 10, config.hudHeight + 6, 14, true);   // under the bar, which is full
     const depth = label(app.stage, config.viewWidth - 10, 7, 15);
     depth.anchor.set(1, 0);
 
@@ -141,22 +144,22 @@ export function createHud(app) {
     const basePanel = container(app.stage,
         (config.viewWidth - panelWidth) / 2, config.hudHeight + 2 * config.cellSize + 8);
     const baseHighlight = frame(basePanel, panelWidth, baseHeight, rowHeight);
-    const baseTexts = baseRows.map((row, n) => {
-        const y = rowY(n) + 4;
+    const baseTexts = new Map(baseRows.map(row => {
+        const line = container(basePanel);   // moved to where the menu has the row
         const texts = {
-            name: label(basePanel, 18, y),
-            level: label(basePanel, 160, y, 14),
-            effect: label(basePanel, 245, y, 14),
-            price: label(basePanel, panelWidth - 18, y)
+            name: label(line, 18, 4),
+            level: label(line, 160, 4, 14),
+            effect: label(line, 245, 4, 14),
+            price: label(line, panelWidth - 18, 4)
         };
         texts.name.text = names[row];
         texts.price.anchor.set(1, 0);
-        return texts;
-    });
+        return [row, { line, texts }];
+    }));
     const keys = label(basePanel, panelWidth / 2, baseHeight - 24, 13);
     keys.anchor.set(0.5, 0);
     keys.tint = grey;
-    keys.text = "Up/Down: choose · Enter: buy · Left/Right: drive off · Esc: close";
+    keys.text = "Up/Down, PgUp/PgDn: choose · Enter: buy · Left/Right: drive off · Esc: close";
 
     // Below the robot and clear of the base menu.
     const message = label(app.stage, config.viewWidth / 2, config.hudHeight + config.viewHeight - 90, 20, true);
@@ -206,13 +209,16 @@ export function createHud(app) {
         cargo.tint = blink ? red : white;
         kits.text = `Kits ${robot.items.kit}`;
         charges.text = `Charges ${robot.items.charge}`;
+        laid.text = `Ladders ${robot.items.ladder} · Plateaus ${robot.items.plateau}`
+            + (robot.jetSpent ? " · Jetpack empty" : "") + (robot.gripSpent ? " · Claws worn out" : "");
         depth.text = `Depth ${robot.row} · Record ${robot.record}`;
     }
 
-    function drawBase(robot, choice) {
+    function drawBase(robot, { rows, choice }) {
         baseHighlight.position.y = rowY(choice);
-        baseRows.forEach((row, n) => {
-            const texts = baseTexts[n];
+        rows.forEach((row, n) => {
+            const { line, texts } = baseTexts.get(row);
+            line.position.y = rowY(n);
             const { level, effect, price, open } = describe(robot, row);
             texts.level.text = level;
             texts.effect.text = effect;
@@ -233,8 +239,12 @@ export function createHud(app) {
                 return event.bonus ? `${event.name}: bonus ${event.bonus}` : event.name;
             case "rescued":
                 return `${event.wrecked ? "Wrecked! " : ""}Rescued for ${event.fee}. The cargo is lost.`;
+            case "buried":
+                return "Buried! Hit any key to dig yourself out";
             case "wrecked":
                 return "Wrecked!";
+            case "spent":
+                return `${event.tool === "claws" ? "Claws worn out" : "Jetpack empty"}! Go back to the base`;
             case "blocked":
                 return `Obsidian needs drill level ${config.obsidianDrillLevel}`;
         }
@@ -246,7 +256,7 @@ export function createHud(app) {
             hint.visible = canShop(robot) && !menu.open;
 
             basePanel.visible = menu.open === "base";
-            if (basePanel.visible) drawBase(robot, menu.choice);
+            if (basePanel.visible) drawBase(robot, menu);
             pause.visible = menu.open === "pause";
             if (pause.visible) drawPause(robot, menu.choice);
 

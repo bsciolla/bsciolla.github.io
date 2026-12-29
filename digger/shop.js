@@ -3,11 +3,26 @@ import { config } from "./config.js";
 import { stats } from "./robot.js";
 import { isBase } from "./world.js";
 
-export const tracks = ["motors", "drill", "cargo", "hull", "shocks", "jump", "lamp", "shield"];
+export const tracks = ["motors", "drill", "cargo", "hull", "shocks", "jump", "claws", "jetpack", "lamp", "shield"];
 
 // The rows of the two menus, from the top.
 export const baseRows = ["repair", ...tracks, ...Object.keys(config.items)];
 export const pauseRows = ["continue", "rescue", "newWorld"];
+
+const pageRows = 5;     // how far Page Up and Page Down go
+// The keys that move through a menu: held down, they repeat.
+export const scrollKeys = ["ArrowUp", "ArrowDown", "PageUp", "PageDown"];
+
+// The base menu as it opens: repair, then the rest from the cheapest; what can't be bought more, last.
+export function baseOrder(robot) {
+    const price = row => {
+        if (tracks.includes(row)) return upgradeCost(robot, row) ?? Infinity;
+        const { price, max } = config.items[row];
+        return robot.items[row] < max ? price : Infinity;
+    };
+    const [repair, ...rest] = baseRows;
+    return [repair, ...rest.sort((a, b) => price(a) === price(b) ? 0 : price(a) - price(b))];
+}
 
 // The base only serves a robot standing on it.
 export function canShop(robot) {
@@ -17,7 +32,7 @@ export function canShop(robot) {
 // Price of the next level, or null when the track is maxed.
 export function upgradeCost(robot, track) {
     const levels = config.upgrades[track].length - 1;
-    const costs = levels === config.shortUpgradeCosts.length ? config.shortUpgradeCosts : config.upgradeCosts;
+    const costs = config.ownUpgradeCosts[track] ?? (levels === config.shortUpgradeCosts.length ? config.shortUpgradeCosts : config.upgradeCosts);
     return costs[robot.upgrades[track]] ?? null;
 }
 
@@ -63,7 +78,9 @@ export function rescueFee(robot) {
 }
 
 export function createMenu() {
-    return { open: null, choice: 0 };   // open: null, "base" or "pause"; choice: position in its rows
+    // open: null, "base" or "pause"; choice: position in its rows. The base rows keep their order while
+    // the menu is open, so that buying doesn't move them about.
+    return { open: null, choice: 0, rows: baseRows };
 }
 
 // Handles a KeyboardEvent.key. `used` keys must not drive the robot; `action`, "rescue" or
@@ -81,6 +98,7 @@ export function menuKey(menu, robot, key) {
     if (key !== "Enter" || !canShop(robot)) return { used: false };
     menu.open = "base";
     menu.choice = 0;
+    menu.rows = baseOrder(robot);
     return { used: true };
 }
 
@@ -88,14 +106,16 @@ export function closeIfAway(menu, robot) {
     if (menu.open === "base" && !canShop(robot)) menu.open = null;
 }
 
-// Up and down go round the rows.
+// Up and down go round the rows; Page Up and Page Down jump, and stop at the ends.
 function moveChoice(menu, key, count) {
-    menu.choice = (menu.choice + (key === "ArrowUp" ? count - 1 : 1)) % count;
+    if (key === "PageUp") menu.choice = Math.max(0, menu.choice - pageRows);
+    else if (key === "PageDown") menu.choice = Math.min(count - 1, menu.choice + pageRows);
+    else menu.choice = (menu.choice + (key === "ArrowUp" ? count - 1 : 1)) % count;
 }
 
 // The game is paused: no key reaches the robot.
 function pauseKey(menu, key) {
-    if (key === "ArrowUp" || key === "ArrowDown") moveChoice(menu, key, pauseRows.length);
+    if (scrollKeys.includes(key)) moveChoice(menu, key, pauseRows.length);
     if (key !== "Enter") return { used: true };
 
     const row = pauseRows[menu.choice];
@@ -109,10 +129,12 @@ function baseKey(menu, robot, key) {
     switch (key) {
         case "ArrowUp":
         case "ArrowDown":
+        case "PageUp":
+        case "PageDown":
             moveChoice(menu, key, baseRows.length);
             return true;
         case "Enter": {
-            const row = baseRows[menu.choice];
+            const row = menu.rows[menu.choice];
             if (row === "repair") repairAll(robot);
             else if (tracks.includes(row)) buy(robot, row);
             else buyItem(robot, row);

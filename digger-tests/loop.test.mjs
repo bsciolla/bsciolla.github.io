@@ -53,6 +53,6 @@ test("entering the base sells the cargo", () => {
     robot.cargo = [1, 5];   // quartz and diamond
     press(robot, "right");
     update(robot, world, 2 * config.upgrades.motors[0]);
-    assert.equal(robot.money, 185);
+    assert.equal(robot.money, config.gems[0].value + config.gems[4].value);
     assert.deepEqual(robot.cargo, []);
 });
