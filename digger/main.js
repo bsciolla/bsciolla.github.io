@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import {
-    createRobot, occupiedCells, placeCharge, placeLadder, placePlateau, press, pressJump, release, releaseAll, releaseJump, rescue, stats, update, useKit
+    createRobot, fireLaser, occupiedCells, placeCharge, placeLadder, placePlateau, placeTeleporter, press, pressJump, release, releaseAll, releaseJump, rescue, rideLift, stats, update, useKit
 } from "./robot.js";
 import { look } from "./fog.js";
 import { generateWorld } from "./generate.js";
@@ -9,7 +9,7 @@ import { createHazards, notice, updateHazards } from "./hazards.js";
 import { closeIfAway, createMenu, menuKey, repairAll, scrollKeys } from "./shop.js";
 import { clearSave, loadGame, saveGame } from "./save.js";
 import { createTalk, folkNear, greet, settle, talking, talkKey } from "./folk.js";
-import { enterPlace } from "./layouts.js";
+import { enterPlace, layPlaces } from "./layouts.js";
 import { createRenderer } from "./render.js";
 import { createHud } from "./hud.js";
 
@@ -27,10 +27,11 @@ function browserStorage() {
 async function start() {
     const storage = browserStorage();
     const saved = loadGame(storage);
-    const world = saved?.world ?? generateWorld(Math.floor(Math.random() * 2 ** 32));
+    const resumed = saved?.world;   // none for a new game, or one saved when maps were shallower
+    const world = resumed ?? generateWorld(Math.floor(Math.random() * 2 ** 32));
     const robot = saved?.robot ?? createRobot();
     const fluids = createFluids();
-    if (saved) wakeAll(fluids, world);
+    if (resumed) wakeAll(fluids, world);
     const hazards = createHazards();
     const menu = createMenu();
     const talk = createTalk();
@@ -43,7 +44,8 @@ async function start() {
         sinceSave = 0;
     };
     if (!saved) robot.items.ladder = config.startLadders;
-    if (!saved) save();   // so that a reload resumes this map
+    if (!resumed) save();   // so that a reload resumes this map
+    if (saved && !resumed) hud.announce("The mine goes much deeper now: a new map, the same robot.");
 
     let running = true;
     const newWorld = () => {
@@ -65,7 +67,6 @@ async function start() {
         const scrolls = scrollKeys.includes(event.key);
         if (direction || scrolls || event.key === "Enter" || event.key === "Escape") event.preventDefault();
         const letter = event.key.toLowerCase();
-        if (letter === "q" && !menu.open) robot.grip = true;   // Q on a French keyboard
         if (event.repeat && !(menu.open && scrolls)) return;   // only scrolling repeats
 
         const { money, hull } = robot;
@@ -89,11 +90,16 @@ async function start() {
             if (placeLadder(robot, world)) save();
         } else if (letter === "p" && !menu.open) {
             if (placePlateau(robot, world)) save();
+        } else if (letter === "f" && !menu.open) {
+            fireLaser(robot, world);
+        } else if (letter === "e" && !menu.open) {
+            if (rideLift(robot, world)) save();
+        } else if (letter === "t" && !menu.open) {
+            if (placeTeleporter(robot, world)) save();
         }
     });
     window.addEventListener("keyup", event => {
         if (arrows[event.key]) release(robot, arrows[event.key]);
-        if (event.key.toLowerCase() === "q") robot.grip = false;
         if (event.key.toLowerCase() === "d") releaseJump(robot);
     });
     // Key releases are lost while the window is away.
@@ -104,6 +110,10 @@ async function start() {
         const ms = paused ? 0 : ticker.deltaMS;
 
         if (!paused) {
+            // Rooms appear ahead of it, in the dark.
+            for (const index of layPlaces(world, robot.row + config.places.ahead)) {
+                if (world.fluid[index]) wake(fluids, world, index);
+            }
             update(robot, world, ms);
             updateHazards(hazards, world, ms, robot);
         }
@@ -128,7 +138,7 @@ async function start() {
                 settle(world, event.index);
             }
             notice(hazards, world, event, robot);
-            if (["base", "spent", "found"].includes(event.type)) save();
+            if (["base", "spent", "found", "station"].includes(event.type)) save();
             renderer.notify(event);
             hud.notify(event);
         }

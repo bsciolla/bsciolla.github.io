@@ -2,20 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { createRng } from "../digger/rng.js";
-import { EMPTY, SAND, SLUMP, WATER, cellIndex, createWorld } from "../digger/world.js";
+import { EMPTY, OIL, SAND, SLUMP, WATER, cellIndex, createWorld } from "../digger/world.js";
 import { createFluids, stepFluids, updateFluids, wake, wakeAll } from "../digger/fluids.js";
 
-// A drawing carved into solid soil: "#" rock, "." empty, "s" sand, "w" water.
+// A drawing carved into solid soil: "#" rock, "." empty, "s" sand, "w" water, "o" petroleum.
 function carve(lines) {
     const world = createWorld(1);
     const at = (x, y) => cellIndex(world, 10 + x, 10 + y);
     lines.forEach((line, y) => [...line].forEach((letter, x) => {
         if (letter === "#") return;
         world.rock[at(x, y)] = EMPTY;
-        world.fluid[at(x, y)] = { ".": 0, s: SAND, w: WATER, c: SLUMP }[letter];
+        world.fluid[at(x, y)] = { ".": 0, s: SAND, w: WATER, c: SLUMP, o: OIL }[letter];
     }));
     const picture = () => lines.map((line, y) => [...line].map((_, x) => {
-        return world.rock[at(x, y)] === EMPTY ? ".swc"[world.fluid[at(x, y)]] : "#";
+        return world.rock[at(x, y)] === EMPTY ? ".swco"[world.fluid[at(x, y)]] : "#";
     }).join(""));
     const fluids = createFluids();
     wakeAll(fluids, world);
@@ -210,4 +210,16 @@ test("water under water is pushed along until the pool is level", () => {
     const wide = carve(["ww..", "ww..", "####"]);
     settle(wide);
     assert.deepEqual(wide.picture(), ["....", "wwww", "####"]);
+});
+
+test("petroleum runs like water, and floats on it", () => {
+    const tank = carve([
+        "#w#",
+        "#w#",
+        "#o#",
+        "#.#",
+        "###"
+    ]);
+    settle(tank);
+    assert.deepEqual(tank.picture(), ["###".replace("###", "#.#"), "#o#", "#w#", "#w#", "###"]);
 });

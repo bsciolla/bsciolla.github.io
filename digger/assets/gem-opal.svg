@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="gem-opal-g0" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#10010a" stop-opacity="0.72"/><stop offset="0.55" stop-color="#10010a" stop-opacity="0.55"/><stop offset="1" stop-color="#10010a" stop-opacity="0"/></radialGradient>
+<linearGradient id="gem-opal-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fee8f6"/><stop offset="1" stop-color="#f996d5"/></linearGradient>
+<linearGradient id="gem-opal-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#feecf7"/><stop offset="1" stop-color="#fcbfe5"/></linearGradient>
+<linearGradient id="gem-opal-g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbb8e3"/><stop offset="1" stop-color="#f769c3"/></linearGradient>
+<linearGradient id="gem-opal-g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f64bb7"/><stop offset="1" stop-color="#ec0c9a"/></linearGradient>
+<linearGradient id="gem-opal-g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f20d9e"/><stop offset="1" stop-color="#b10973"/></linearGradient>
+<linearGradient id="gem-opal-g6" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f547b5"/><stop offset="1" stop-color="#df0c92"/></linearGradient>
+<linearGradient id="gem-opal-g7" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde2f3"/><stop offset="1" stop-color="#f53fb2"/></linearGradient>
+</defs>
+<ellipse cx="24" cy="25" rx="20" ry="20" fill="url(#gem-opal-g0)"/>
+<polygon points="9.5,24 16.7,11.4 20.2,17.5 16.5,24" fill="url(#gem-opal-g1)"/>
+<polygon points="16.7,11.4 31.2,11.4 27.8,17.5 20.2,17.5" fill="url(#gem-opal-g2)"/>
+<polygon points="31.2,11.4 38.5,24 31.5,24 27.8,17.5" fill="url(#gem-opal-g3)"/>
+<polygon points="38.5,24 31.2,36.6 27.8,30.5 31.5,24" fill="url(#gem-opal-g4)"/>
+<polygon points="31.2,36.6 16.8,36.6 20.2,30.5 27.8,30.5" fill="url(#gem-opal-g5)"/>
+<polygon points="16.8,36.6 9.5,24 16.5,24 20.2,30.5" fill="url(#gem-opal-g6)"/>
+<polygon points="16.5,24 20.2,17.5 27.8,17.5 31.5,24 27.8,30.5 20.2,30.5" fill="url(#gem-opal-g7)"/>
+<polygon points="16.5,24 20.2,17.5 27.8,17.5 24,22" fill="#ffffff" opacity="0.22"/>
+<polygon points="19,14 20,17 23,18 20,19 19,22 18,19 15,18 18,17" fill="#ffffff" opacity="0.95"/>
+</svg>

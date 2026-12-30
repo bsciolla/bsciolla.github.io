@@ -3,7 +3,7 @@
 import { config } from "./config.js";
 import { stats } from "./robot.js";
 import { FINDS } from "./finds.js";
-import { FOLK, folkAt, giftWords, talking } from "./folk.js";
+import { folkAt, giftWords, talking } from "./folk.js";
 import { RANKS, rankOf } from "./look.js";
 import {
     baseRows, canShop, pauseRows, repairOffer, rescueFee, tracks, upgradeCost
@@ -11,20 +11,26 @@ import {
 
 const names = {
     repair: "Repair", motors: "Motors", drill: "Drill", cargo: "Cargo", hull: "Hull",
-    shocks: "Shock absorbers", jump: "Jump", claws: "Climbing claws", jetpack: "Jetpack", lamp: "Lamp", shield: "Heat shield",
+    shocks: "Shock absorbers", jump: "Jump", claws: "Climbing claws", jetpack: "Jetpack", laser: "Mining laser", teleporter: "Teleporter pair", lamp: "Lamp", shield: "Heat shield",
     kit: "Repair kit", charge: "Charge", ladder: "Ladder", plateau: "Plateau",
     continue: "Continue", rescue: "Call rescue", newWorld: "New world"
 };
+// What a level of the claws does on walls: sliding time, jumps, and uses before the base.
+const many = n => n === Infinity ? "∞" : n;
+const clawLevel = level => level
+    ? `${many(config.upgrades.claws[level] / 1000)} s slide, ${many(config.wallJumps[level])} jump${level > 1 ? "s" : ""} ×${many(config.uses.claws[level])}`
+    : "none";
 // What the values of each upgrade count.
 const units = {
     motors: "ms per cell", drill: "ms per hit", cargo: "finds", hull: "points",
-    shocks: "cells of safe fall", jump: "cells high", claws: "ms of wall grip (Q)", jetpack: "ms of thrust (D in the air)", lamp: "sight", shield: "per s on hot rock"
+    shocks: "cells of safe fall", jump: "cells high", claws: "(walls)", jetpack: "ms thrust (D twice)", laser: "shots (F)", lamp: "sight", shield: "per s on hot rock"
 };
 const itemEffects = {
     kit: `+${config.items.kit.repair} hull · R`,
     charge: "blows up rock · C",
     ladder: "climb a shaft, 10 cells · L",
-    plateau: "floor, or prop for a ceiling · P"
+    plateau: "floor, or prop for a ceiling · P",
+    teleporter: "both ends within 10 cells · T"
 };
 
 const white = 0xffffff;
@@ -38,7 +44,7 @@ const fadeMs = 900;         // the end of messageMs, spent fading
 const hullWidth = 110;
 
 const panelWidth = 580;
-const rowHeight = 28;
+const rowHeight = 24;
 const sectionGap = 8;       // under repair
 const padding = 8;
 
@@ -63,10 +69,16 @@ function describe(robot, row) {
         const level = robot.upgrades[row];
         const values = config.upgrades[row];
         const cost = upgradeCost(robot, row);
-        const show = value => Array.isArray(value) ? value.join("/") : value;
+        const uses = config.uses[row];
+        const show = n => {
+            const value = Array.isArray(values[n]) ? values[n].join("/") : values[n];
+            if (!uses || !n) return value;
+            return `${value}×${uses[n] === Infinity ? "∞" : uses[n]}`;
+        };
         let effect = cost === null
-            ? `${show(values[level])} ${units[row]}`
-            : `${show(values[level])} → ${show(values[level + 1])} ${units[row]}`;
+            ? `${show(level)} ${units[row]}`
+            : `${show(level)} → ${show(level + 1)} ${units[row]}`;
+        if (row === "claws") effect = cost === null ? clawLevel(level) : `${level ? clawLevel(level) : "walls:"} → ${clawLevel(level + 1)}`;
         if (row === "drill" && level + 1 === config.obsidianDrillLevel) effect += ", cuts obsidian";
         return {
             level: `level ${level}/${values.length - 1}`,
@@ -134,6 +146,7 @@ export function createHud(app) {
     const kits = label(app.stage, 472, 6);
     const charges = label(app.stage, 534, 6);
     const laid = label(app.stage, 10, config.hudHeight + 6, 14, true);   // under the bar, which is full
+    const charged = label(app.stage, 10, config.hudHeight + 26, 14, true);
     const depth = label(app.stage, config.viewWidth - 10, 7, 15);
     depth.anchor.set(1, 0);
 
@@ -150,10 +163,10 @@ export function createHud(app) {
     const baseTexts = new Map(baseRows.map(row => {
         const line = container(basePanel);   // moved to where the menu has the row
         const texts = {
-            name: label(line, 18, 4),
-            level: label(line, 160, 4, 14),
-            effect: label(line, 245, 4, 14),
-            price: label(line, panelWidth - 18, 4)
+            name: label(line, 18, 3, 15),
+            level: label(line, 160, 3, 13),
+            effect: label(line, 245, 3, 13),
+            price: label(line, panelWidth - 18, 3, 15)
         };
         texts.name.text = names[row];
         texts.price.anchor.set(1, 0);
@@ -250,10 +263,18 @@ export function createHud(app) {
         kits.text = `Kits ${robot.items.kit}`;
         charges.text = `Charges ${robot.items.charge}`;
         laid.text = `Ladders ${robot.items.ladder} · Plateaus ${robot.items.plateau}`
-            + (robot.jetSpent ? " · Jetpack empty" : "") + (robot.gripSpent ? " · Claws worn out" : "");
+            + ` · Teleporters ${robot.items.teleporter}`;
         depth.text = `Depth ${robot.row} · Record ${robot.record}`;
-        laid.text += ` · Curios ${robot.found.length}/${FINDS.length} · Met ${robot.met.length}/${FOLK.length}`
+        laid.text += ` · Curios ${robot.found.length} · Met ${robot.met.length}`
             + ` · ${RANKS[rankOf(robot)].name}`;
+        // What is left of the things with a limited number of uses.
+        const { jetUses, gripUses, laserShots } = stats(robot);
+        const left = (most, used) => most === Infinity ? "∞" : Math.max(0, most - used);
+        charged.text = [
+            jetUses && `Jetpack ${left(jetUses, robot.jetUsed)}`,
+            gripUses && `Claws ${left(gripUses, robot.gripUsed)}`,
+            laserShots && `Laser ${left(laserShots, robot.laserUsed)}`
+        ].filter(Boolean).join(" · ");
     }
 
     function drawBase(robot, { rows, choice }) {
@@ -277,8 +298,13 @@ export function createHud(app) {
     // The words for an event worth telling, or nothing.
     function words(event) {
         switch (event.type) {
-            case "zone":
-                return event.bonus ? `${event.name}: bonus ${event.bonus}` : event.name;
+            case "zone": {
+                const { note } = config.zones.find(zone => zone.name === event.name) ?? {};
+                const title = event.bonus ? `${event.name}: bonus ${event.bonus}` : event.name;
+                return note ? `${title}\n${note}` : title;
+            }
+            case "station":
+                return "Lift station: recharged. E rides up to the base, and E there rides back";
             case "rescued":
                 return `${event.wrecked ? "Wrecked! " : ""}Rescued for ${event.fee}. The cargo is lost.`;
             case "buried":
@@ -286,7 +312,11 @@ export function createHud(app) {
             case "wrecked":
                 return "Wrecked!";
             case "spent":
-                return `${event.tool === "claws" ? "Claws worn out" : "Jetpack empty"}! Go back to the base`;
+                return `No ${event.tool === "claws" ? "claw grips" : "jetpack bursts"} left! Recharge at the base`;
+            case "exploded":
+                return event.cause === "oil" ? "The petroleum is on fire!" : undefined;
+            case "tooFar":
+                return `Too far: the two ends must be within ${config.items.teleporter.range} cells`;
             case "found": {
                 const { name, value, note } = FINDS[event.id - 1];
                 return `${name}: +${value}\n${note}`;

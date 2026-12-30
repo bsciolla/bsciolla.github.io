@@ -174,7 +174,7 @@ test("Enter opens the base menu, at the base only", () => {
 });
 
 test("the base menu lists repair, the upgrades and the items, and Enter buys", () => {
-    assert.deepEqual(baseRows, ["repair", ...tracks, "kit", "charge", "ladder", "plateau"]);
+    assert.deepEqual(baseRows, ["repair", ...tracks, "kit", "charge", "ladder", "plateau", "teleporter"]);
     const { robot, menu } = setup();
     robot.hull = 50;
     select(menu, robot, "repair");
@@ -186,7 +186,7 @@ test("the base menu lists repair, the upgrades and the items, and Enter buys", (
         assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true });
         assert.equal(robot.upgrades[track], 1, track);
     }
-    for (const kind of ["kit", "charge", "ladder", "plateau"]) {
+    for (const kind of ["kit", "charge", "ladder", "plateau", "teleporter"]) {
         select(menu, robot, kind);
         menuKey(menu, robot, "Enter");
         assert.equal(robot.items[kind], 1, kind);

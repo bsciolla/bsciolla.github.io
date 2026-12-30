@@ -29,11 +29,14 @@ test("a saved game comes back, without what was in progress", () => {
     world.built[700] = 3;
     world.crack[702] = 9;
     world.visible[703] = 1;
+    world.portals = [{ a: 700, b: 710 }, { a: 720, b: null }];
+    world.placedTo = 48;
     const kept = {
         column: 12, row: 40, facing: "left", cargo: [1, 5, 2], money: 345, hull: 137, lives: 2,
         record: 52, zones: 3, waterMs: 1234.5,
-        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, shocks: 3, jump: 2, claws: 1, jetpack: 2, lamp: 1, shield: 2 },
-        items: { kit: 3, charge: 4, ladder: 2, plateau: 1 }
+        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, shocks: 3, jump: 2, claws: 1, jetpack: 2, laser: 3, lamp: 1, shield: 2 },
+        items: { kit: 3, charge: 4, ladder: 2, plateau: 1, teleporter: 2 },
+        jetUsed: 2, gripUsed: 1, laserUsed: 3
     };
     const robot = Object.assign(createRobot(), structuredClone(kept));
     robot.held = ["left"];
@@ -46,6 +49,8 @@ test("a saved game comes back, without what was in progress", () => {
     assert.equal(loaded.world.seed, world.seed);
     for (const name of grids) assert.deepEqual(loaded.world[name], world[name], name);
     assert.equal(loaded.world.visible[703], 0);
+    assert.deepEqual(loaded.world.portals, world.portals);
+    assert.equal(loaded.world.placedTo, 48);
     const expected = Object.assign(createRobot(), kept);
     place(expected, kept.column, kept.row);
     assert.deepEqual(loaded.robot, expected);

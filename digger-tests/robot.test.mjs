@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { EMPTY, ROCK, SAND, WATER, cellIndex, createWorld } from "../digger/world.js";
-import { createRobot, hurt, place, press, pressJump, release, releaseJump, rescue, stats, update, useKit } from "../digger/robot.js";
+import { createRobot, fireLaser, hurt, place, placeTeleporter, press, pressJump, release, releaseJump, rescue, stats, update, useKit } from "../digger/robot.js";
 import { isRevealed, isVisible, look } from "../digger/fog.js";
 
 // Soil everywhere, a robot at column 10, and helpers to carve cells and let time pass.
@@ -28,7 +28,7 @@ function setup(row = 0) {
 test("upgrade levels set the robot's abilities", () => {
     const robot = createRobot();
     assert.deepEqual(stats(robot), {
-        moveMs: 160, hitMs: 180, cargoSize: 12, maxHull: 100, safeFall: 6, jumpHeight: 2.3, gripTime: 0, jetTime: 0,
+        moveMs: 188, hitMs: 180, cargoSize: 12, maxHull: 100, safeFall: 6, jumpHeight: 2.3, gripTime: 0, jetTime: 0, jetUses: 0, gripUses: 0, wallJumps: 0, laserShots: 0,
         burnPerSecond: 8, near: 4, far: 8
     });
 });
@@ -108,7 +108,7 @@ test("walking off an edge drops down", () => {
     carve(11, 5, 8);
     carve(12, 5, 8);
     press(robot, "right");
-    run(250);
+    run(350);
     release(robot, "right");
     run(1500);
     assert.equal(robot.row, 8);
@@ -125,34 +125,36 @@ test("Down lines the robot up with a hole it stands on the edge of", () => {
     assert.equal(robot.row, 3);
 });
 
-test("Q and Up climb out of a ten deep shaft, and jumping alone does not", () => {
-    for (const grip of [true, false]) {
+test("jumping from wall to wall climbs out of a ten deep shaft with the claws, not without", () => {
+    for (const level of [5, 0]) {
         const { robot, carve, run } = setup(10);
         carve(10, 1, 10);
-        robot.grip = grip;
-        press(robot, "up");
-        run(5000);
-        assert.equal(robot.row, grip ? 0 : 10);
+        robot.upgrades.claws = level;
+        let highest = robot.row;
+        for (let n = 0; n < 30; n++) {
+            press(robot, n % 2 ? "right" : "left");
+            pressJump(robot);
+            for (let time = 0; time < 300; time += 16) {
+                run(16);
+                highest = Math.min(highest, robot.row);
+            }
+            releaseJump(robot);
+            robot.held = [];
+        }
+        assert.equal(highest <= 1, level > 0, String(highest));
     }
 });
 
 test("a wall catches a short fall, not a long one", () => {
-    const short = setup();
-    short.carve(10, 1, 12);
-    short.robot.gripMs = config.upgrades.claws[5];
-    while (short.robot.row < 4) short.run(16);
-    short.robot.grip = true;
-    short.run(3000);
-    assert.equal(short.robot.row, 4);
-
-    const long = setup();
-    long.carve(10, 1, 12);
-    long.robot.gripMs = config.upgrades.claws[5];
-    while (long.robot.row < 7) long.run(16);
-    long.robot.grip = true;
-    long.run(3000);
-    assert.equal(long.robot.row, 12);
-    assert.equal(long.robot.hull, 5);
+    for (const [from, row, hull] of [[4, 12, 100], [7, 12, 5]]) {
+        const { robot, carve, run } = setup();
+        carve(10, 1, 12);
+        robot.gripMs = Infinity;
+        while (robot.row < from) run(16);
+        press(robot, "left");
+        run(4000);
+        assert.deepEqual([robot.row, robot.hull], [row, hull]);
+    }
 });
 
 test("Up drills but never jumps, D jumps but never drills", () => {
@@ -177,42 +179,6 @@ test("Up drills but never jumps, D jumps but never drills", () => {
     assert.equal(robot.row, 2);
 });
 
-test("D jumps off a gripped wall, which is caught again higher up", () => {
-    const { robot, carve, run } = setup(10);
-    carve(10, 1, 10);
-    robot.grip = true;
-    pressJump(robot);
-    run(1000);
-    const first = robot.y;
-    assert.ok(robot.clinging && first < 8.5);
-    pressJump(robot);
-    run(1000);
-    assert.ok(robot.clinging && robot.y < first - 2);
-});
-
-test("nothing is drilled while Q is held, on a wall or on the ground", () => {
-    for (const key of ["left", "right", "up", "down"]) {
-        for (const shaft of [6, 10]) {   // the first cell of the shaft: high above, or right overhead
-            const { world, robot, carve, run } = setup(10);
-            carve(10, shaft, 10);
-            const before = world.rock.slice();
-            robot.grip = true;
-            press(robot, "up");
-            run(400);
-            release(robot, "up");
-            press(robot, key);
-            run(4000);
-            assert.deepEqual(world.rock, before, key);
-            assert.ok(world.hitsDone.every(hits => hits === 0), key);
-
-            if (key === "up" && shaft === 6) continue;   // back on the floor, nothing is overhead
-            robot.grip = false;
-            run(3000);
-            assert.notDeepEqual(world.rock, before, `${key} drills again without Q`);
-        }
-    }
-});
-
 test("Up or D leaps out of water onto a ledge", () => {
     for (const key of ["up", "jump"]) {
         const { world, robot, at, carve, run } = setup(8);
@@ -235,7 +201,7 @@ test("a step onto ice slides to its end, even once the key is let go", () => {
     for (let column = 10; column <= 18; column++) carve(column, 3);
     for (let column = 11; column <= 16; column++) world.rock[at(column, 4)] = ROCK.ice;
     press(robot, "right");
-    run(200);
+    run(320);
     release(robot, "right");
     run(3000);
     assert.deepEqual([robot.column, robot.row], [17, 3]);
@@ -326,15 +292,16 @@ test("a repair kit restores hull, up to the maximum", () => {
 });
 
 test("a new zone pays its bonus once", () => {
-    const { robot, carve, run, tap } = setup(20);
-    carve(10, 20);
-    carve(10, 21);
+    const { fromRow, bonus } = config.zones[1];
+    const { robot, carve, run, tap } = setup(fromRow - 1);
+    carve(10, fromRow - 1);
+    carve(10, fromRow);
     run(1000);
-    assert.equal(robot.row, 21);
-    assert.deepEqual([robot.money, robot.zones, robot.record], [100, 2, 21]);
+    assert.equal(robot.row, fromRow);
+    assert.deepEqual([robot.money, robot.zones, robot.record], [bonus, 2, fromRow]);
     tap("up");
     run(1000);
-    assert.equal(robot.money, 100);
+    assert.equal(robot.money, bonus);
 });
 
 test("sight reaches further along open air than through rock", () => {
@@ -349,19 +316,6 @@ test("sight reaches further along open air than through rock", () => {
     assert.equal(isRevealed(world, 18, 20), true);
 });
 
-test("walls can't be gripped without the claws, and Q then doesn't stop the drill", () => {
-    const { world, robot, at, carve, run } = setup(10);
-    carve(10, 1, 10);
-    robot.upgrades.claws = 0;
-    robot.grip = true;
-    press(robot, "up");
-    run(3000);
-    assert.equal(robot.row, 10);
-    release(robot, "up");
-    press(robot, "left");
-    run(400);
-    assert.equal(world.rock[at(9, 10)], EMPTY);
-});
 
 test("the jetpack flies once D is pressed again in the air, until its thrust runs out", () => {
     const highest = level => {
@@ -380,10 +334,10 @@ test("the jetpack flies once D is pressed again in the air, until its thrust run
             top = Math.min(top, robot.y);
         }
         assert.equal(robot.row, 30);
-        assert.equal(robot.jetMs, 0, "run dry, landing does not recharge it");
+        assert.equal(robot.jetMs, config.upgrades.jetpack[level], "landing readies the next use");
         return 30.5 - top;
     };
-    const [none, first, second] = [0, 1, 2].map(highest);
+    const [none, first, second] = [0, 1, 3].map(highest);
     assert.ok(none < 2.4 && first > none + 2 && second > first + 3, `${none} ${first} ${second}`);
 });
 
@@ -424,37 +378,138 @@ test("a full hold swaps its cheapest mineral for better, and never loses a gem",
     assert.deepEqual(dig(quartz, "ruby"), { broke: false, cargo: quartz, left: id("ruby") });
 });
 
-test("the grip runs out, and does not come back on landing", () => {
-    const climbed = level => {
-        const { robot, carve, run } = setup(20);
-        carve(10, 1, 20);
+test("the claws give so many wall jumps and so much sliding, both back after landing", () => {
+    for (const level of [1, 2]) {
+        const { robot, carve, run } = setup(12);
+        carve(10, 1, 12);
         robot.upgrades.claws = level;
-        robot.grip = true;
-        press(robot, "up");
-        do run(16); while (robot.gripMs > 0);
-        const top = robot.y;
-        release(robot, "up");
-        robot.grip = false;
-        place(robot, 10, 20);
-        run(100);
-        assert.equal(robot.gripMs, 0, "worn out, landing does not recharge it");
-        return 20.5 - top;
-    };
-    const [first, third, last] = [1, 3, 5].map(climbed);
-    assert.ok(first > 2 && first < 4.5 && third > first + 3 && last > third + 5, `${first} ${third} ${last}`);
+        let jumps = 0;
+        for (let n = 0; n < 6; n++) {
+            press(robot, n % 2 ? "right" : "left");
+            pressJump(robot);
+            run(48);
+            jumps = Math.max(jumps, robot.jumpsUsed);
+            releaseJump(robot);
+            run(100);
+            robot.held = [];
+        }
+        assert.equal(jumps, config.wallJumps[level]);
+        run(3000);
+        assert.ok(robot.gripUsed >= 1);
+        assert.deepEqual([robot.jumpsUsed, robot.gripMs], [0, config.upgrades.claws[level]]);
+    }
 });
 
-test("run down to nothing, the jetpack and claws stay out of use until the base", () => {
-    const robot = createRobot();
-    Object.assign(robot.upgrades, { jetpack: 2, claws: 1 });
-    Object.assign(robot, { jetSpent: true, gripSpent: true });
-    const world = createWorld(1);
-    place(robot, 5, 0);
-    for (let n = 0; n < 20; n++) update(robot, world, 16);
-    assert.deepEqual([robot.jetMs, robot.gripMs], [0, 0], "standing doesn't refill them");
+test("the jetpack works three times, then not until the base gives the uses back", () => {
+    const { robot, carve, run } = setup(20);
+    carve(10, 10, 20);
+    robot.upgrades.jetpack = 1;
+    run(32);
+    const fly = () => {
+        const events = [];
+        pressJump(robot);
+        run(200);
+        releaseJump(robot);
+        run(32);
+        pressJump(robot);
+        const before = robot.jetMs;
+        run(150);
+        const used = before - robot.jetMs;
+        releaseJump(robot);
+        run(2000);
+        events.push(...robot.events.filter(event => event.type === "spent"));
+        return { used, events };
+    };
+    for (let n = 1; n <= 3; n++) {
+        assert.ok(fly().used > 0, `use ${n}`);
+        assert.equal(robot.jetUsed, n);
+    }
+    assert.equal(robot.jetSpent, true);
+    assert.equal(fly().used, 0);
+    assert.equal(robot.jetUsed, 3);
 
     place(robot, config.baseFirstColumn, 0);
-    for (let n = 0; n < 20; n++) update(robot, world, 16);
-    assert.deepEqual([robot.jetSpent, robot.gripSpent], [false, false]);
-    assert.deepEqual([robot.jetMs, robot.gripMs], [config.upgrades.jetpack[2], config.upgrades.claws[1]]);
+    run(32);
+    assert.deepEqual([robot.jetUsed, robot.jetSpent, robot.jetMs], [0, false, config.upgrades.jetpack[1]]);
+});
+
+test("two taps in one flight are one use, and the last level never runs out", () => {
+    const { robot, carve, run } = setup(20);
+    carve(10, 1, 20);
+    robot.upgrades.jetpack = 3;
+    run(32);
+    pressJump(robot);
+    run(200);
+    for (let n = 0; n < 2; n++) {
+        releaseJump(robot);
+        run(32);
+        pressJump(robot);
+        run(100);
+    }
+    assert.equal(robot.jetUsed, 1);
+    assert.equal(stats(robot).jetUses, Infinity);
+});
+
+test("the laser cuts out the nearest ore it can see, and only so many times", () => {
+    const { world, robot, carve, run, at } = setup(20);
+    carve(10, 20, 20);
+    for (let x = 11; x <= 14; x++) world.rock[at(x, 20)] = EMPTY;
+    const quartz = config.gems.findIndex(gem => gem.key === "quartz") + 1;
+    world.gem[at(15, 20)] = quartz;       // at the end of the gallery
+    world.gem[at(10, 24)] = quartz;       // behind rock
+    world.revealed.fill(1);
+    robot.upgrades.laser = 1;
+    run(32);
+    assert.equal(fireLaser(robot, world), true);
+    assert.equal(world.rock[at(15, 20)], EMPTY);
+    assert.deepEqual(robot.cargo, [quartz]);
+    run(1000);
+    assert.equal(fireLaser(robot, world), false, "nothing else in sight");
+    assert.equal(robot.laserUsed, 1);
+    for (let y = 21; y <= 23; y++) world.rock[at(10, y)] = EMPTY;
+    robot.laserUsed = config.upgrades.laser[1];
+    assert.equal(fireLaser(robot, world), false, "out of shots");
+    robot.laserUsed = 0;
+    assert.equal(fireLaser(robot, world), true);
+});
+
+test("a pair of teleporters is laid within range, and carries the robot across", () => {
+    const { world, robot, carve, run, at } = setup(20);
+    carve(10, 20, 20);
+    for (let x = 11; x <= 25; x++) world.rock[at(x, 20)] = EMPTY;
+    robot.items.teleporter = 1;
+    run(32);
+    assert.equal(placeTeleporter(robot, world), true);
+    place(robot, 25, 20);
+    run(32);
+    assert.equal(placeTeleporter(robot, world), false, "too far");
+    assert.equal(world.portals[0].b, null);
+    place(robot, 18, 20);
+    run(32);
+    assert.equal(placeTeleporter(robot, world), true);
+    assert.equal(robot.items.teleporter, 0);
+    run(100);
+    assert.equal(robot.column, 18, "not from under the one laying it");
+    place(robot, 17, 20);
+    run(32);
+    press(robot, "right");
+    for (let n = 0; n < 40 && robot.column !== 10; n++) run(16);
+    assert.equal(robot.column, 10);
+});
+
+test("a teleporter end holds the robot over a hole, and Down goes through", () => {
+    const { world, robot, at, carve, run } = setup();
+    carve(14, 1, 4);
+    world.portals.push({ a: at(10, 0), b: at(14, 0) });
+    press(robot, "right");
+    release(robot, "right");
+    place(robot, 14, 0);
+    robot.onPad = at(14, 0);
+    run(1000);
+    assert.deepEqual([robot.column, robot.row], [14, 0]);
+    press(robot, "down");
+    run(100);
+    release(robot, "down");
+    run(1000);
+    assert.equal(robot.row, 4);
 });

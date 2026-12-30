@@ -1,15 +1,16 @@
-// The people, and others, met underground. Each waits somewhere in the map, talks once when the robot
-// comes near, sometimes leaves a present, and is gone. world.folk holds their ids, the position here
+// The people, and others, met underground. A few of them, drawn by lot, wait in each map. Each talks
+// once when the robot comes near, sometimes leaves a present, and is gone. world.folk holds their ids, the position here
 // plus one. Saves hold ids: add at the end. Pure logic: hud.js shows the talk.
 import { config } from "./config.js";
-import { EMPTY, ROCK, cellIndex, isGranular, isInside, isSolid } from "./world.js";
+import { EMPTY, PLAIN, ROCK, cellIndex, isGranular, isInside, isSolid } from "./world.js";
 import { stats } from "./robot.js";
+import { drawOne, rowWithin, slices } from "./finds.js";
 
 const meet = (fromRow, toRow) => (name, icon, mood, lines, gift) => ({ name, icon, mood, lines, gift, fromRow, toRow });
-const top = meet(3, 20);
-const clay = meet(21, 45);
-const stone = meet(46, 85);
-const deep = meet(86, 124);
+const top = meet(3, 40);
+const clay = meet(41, 90);
+const stone = meet(91, 170);
+const deep = meet(171, 574);
 
 export const FOLK = [
     top("Nigel, a mouse", "🐭", "english", [
@@ -223,58 +224,40 @@ export const folkAt = (world, index) => FOLK[world.folk[index] - 1];
 
 const floorUnder = (world, index) => isSolid(world, index + world.columns);
 
-// Puts one of each in the map, on a floor in the open, apart from the others. `spots` are cells that
-// scripted layouts keep for them. Where no floor is left free, a niche is dug in plain rock.
+// Puts a few of them in the map, each on a floor in the open. `spots` are cells that scripted layouts
+// keep for them, used half the time when a slice has one. Where no floor is free, a niche is dug in
+// plain rock; returns the niches.
 export function placeFolk(world, random, spots = [], free = () => true) {
-    const placed = [];
-    const apart = index => placed.every(other => {
-        const dx = Math.abs(index % world.columns - other % world.columns);
-        const dy = Math.abs(Math.floor(index / world.columns) - Math.floor(other / world.columns));
-        return Math.max(dx, dy) > 3;
-    });
-    const settle = (id, index) => {
-        world.folk[index] = id;
-        world.find[index] = 0;
-        placed.push(index);
-    };
-    const dug = [];   // the niches made
-    const waiting = FOLK.map((_, n) => n + 1);
-    for (const index of spots) {
-        const row = Math.floor(index / world.columns);
-        const fits = waiting.filter(id => row >= FOLK[id - 1].fromRow - 6 && row <= FOLK[id - 1].toRow + 6);
-        if (!fits.length || !apart(index)) continue;
-        const id = fits[Math.floor(random() * fits.length)];
-        settle(id, index);
-        waiting.splice(waiting.indexOf(id), 1);
-    }
-    for (const id of waiting) {
-        const { fromRow, toRow } = FOLK[id - 1];
+    const dug = [];
+    for (const slice of slices(world)) {
+        const drawn = drawOne(FOLK, random, slice, world.folk);
+        if (!drawn) continue;
+        const { id, from, to } = drawn;
+        const rooms = spots.filter(index => rowWithin(world, index, from, to));
         const floors = [];
-        const rock = [];
-        for (let row = fromRow; row <= toRow; row++) {
+        const niches = [];
+        for (let row = from; row <= to; row++) {
             for (let column = 1; column < world.columns - 1; column++) {
                 const index = cellIndex(world, column, row);
-                if (!free(index) || world.folk[index] || world.gem[index]) continue;
+                if (!free(index) || world.gem[index]) continue;
                 if (world.rock[index] === EMPTY && !world.fluid[index] && floorUnder(world, index)) floors.push(index);
-                else if (nicheFits(world, column, row)) rock.push(index);
+                else if (nicheFits(world, column, row)) niches.push(index);
             }
         }
-        const spread = floors.filter(apart);
-        const niches = rock.filter(apart);
-        const list = spread.length ? spread : niches.length ? niches : floors.length ? floors : rock;
+        const list = rooms.length && random() < 0.5 ? rooms : floors.length ? floors : niches;
         if (!list.length) continue;
         const index = list[Math.floor(random() * list.length)];
         if (world.rock[index] !== EMPTY) dug.push(index);
         world.rock[index] = EMPTY;
         world.crack[index] = 0;
-        settle(id, index);
+        world.folk[index] = id;
+        world.find[index] = 0;
     }
     return dug;
 }
 
 // A one-cell room that opens onto nothing: rock all round, and no fluid to flow into it.
-const firm = new Set([ROCK.soil, ROCK.clay, ROCK.sandstone, ROCK.granite, ROCK.basalt,
-    ROCK.packed, ROCK.limestone, ROCK.slate]);
+const firm = PLAIN;
 
 function nicheFits(world, column, row) {
     for (let dy = -1; dy <= 1; dy++) {

@@ -1,7 +1,7 @@
 // Saving to localStorage, or anything with getItem, setItem and removeItem. Nothing here throws:
 // without storage the game just isn't saved.
 import { config } from "./config.js";
-import { EMPTY, FLOOR, LADDER, PLATEAU, SLUMP, createWorld } from "./world.js";
+import { EMPTY, FLOOR, LADDER, OIL, PLATEAU, createWorld } from "./world.js";
 import { createRobot, place } from "./robot.js";
 import { createRng } from "./rng.js";
 import { FINDS, placeFinds } from "./finds.js";
@@ -10,12 +10,13 @@ import { LAYOUTS } from "./layouts.js";
 
 const KEY = "digger-save";
 const VERSION = 2;   // raise it when the saved data changes meaning
+const oldRows = [128, 256];   // how deep maps were before
 
 // The grids of the world, with the values each one may hold.
 const grids = {
     rock: value => value === EMPTY || value <= config.rocks.length || value === FLOOR,
     gem: value => value <= config.gems.length,
-    fluid: value => value <= SLUMP,
+    fluid: value => value <= OIL,
     hitsDone: () => true,
     revealed: value => value <= 1,
     built: value => value <= (LADDER | PLATEAU),
@@ -28,13 +29,15 @@ export function saveGame(storage, world, robot) {
     if (!storage) return;
     try {
         const {
-            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent, found, met
+            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetUsed, gripUsed, laserUsed, found, met, lift
         } = robot;
         const data = {
             version: VERSION,
             seed: world.seed,
-            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetSpent, gripSpent, found, met },
-            places: world.places
+            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetUsed, gripUsed, laserUsed, found, met, lift },
+            places: world.places,
+            placedTo: world.placedTo,
+            portals: world.portals
         };
         for (const name in grids) data[name] = encode(world[name]);
         storage.setItem(KEY, JSON.stringify(data));
@@ -43,13 +46,20 @@ export function saveGame(storage, world, robot) {
     }
 }
 
-// { world, robot } as saved, or null if there is no save that can be used.
+// { world, robot } as saved, or null if there is no save that can be used. A map from before maps
+// were deepened can't be gone on with, but its robot can: then world is null.
 export function loadGame(storage) {
     try {
         const data = JSON.parse(storage?.getItem(KEY) ?? "null");
         if (data?.version !== VERSION || !Number.isFinite(data.seed)) return null;
 
         const world = createWorld(data.seed);
+        if (oldRows.includes(decode(data.rock).length / world.columns)) {
+            // What it owns and has earned goes with it; where it had been does not.
+            const { column, row } = createRobot();
+            const robot = loadRobot({ ...data.robot, column, row, record: 0, zones: 1, lift: 0 }, world);
+            return robot && { world: null, robot };
+        }
         for (const [name, allowed] of Object.entries(grids)) {
             // Saved before there were any.
             if (["built", "crack", "find", "folk"].includes(name) && data[name] === undefined) continue;
@@ -60,6 +70,12 @@ export function loadGame(storage) {
         const places = data.places ?? [];
         if (!places.every(isPlace)) return null;
         world.places = places.map(place => ({ ...place }));
+        const { portals = [], placedTo = 0 } = data;
+        const isEnd = value => Number.isInteger(value) && value >= 0 && value < world.rock.length;
+        if (!portals.every(pair => isEnd(pair?.a) && (pair.b === null || isEnd(pair.b)))) return null;
+        if (!Number.isInteger(placedTo) || placedTo < 0) return null;
+        world.portals = portals.map(({ a, b }) => ({ a, b }));
+        world.placedTo = placedTo;
         const robot = loadRobot(data.robot, world);
         if (robot && data.find === undefined) stock(world);
         return robot && { world, robot };
@@ -96,9 +112,9 @@ function loadRobot(saved, world) {
         column, row, facing, money, cargo, hull, lives, record, zones, waterMs
     } = saved;
     const robot = createRobot();
-    const items = { ladder: 0, plateau: 0, ...saved.items };   // older saves have neither,
-    const upgrades = { claws: 0, jetpack: 0, ...saved.upgrades };   // nor these
-    const { found = [], met = [] } = saved;
+    const items = { ladder: 0, plateau: 0, teleporter: 0, ...saved.items };   // older saves lack some,
+    const upgrades = { claws: 0, jetpack: 0, laser: 0, ...saved.upgrades };   // and of these
+    const { found = [], met = [], lift = 0 } = saved;
     const isList = (list, length) => Array.isArray(list) && list.every(id => isCount(id, length));
 
     const valid = isIndex(column, world.columns) && isIndex(row, world.rows)
@@ -107,7 +123,7 @@ function loadRobot(saved, world) {
         && isAmount(money) && isAmount(waterMs)
         && isCount(lives, config.lives) && isCount(zones, config.zones.length)
         && isIndex(record, world.rows)
-        && isList(found, FINDS.length) && isList(met, FOLK.length)
+        && isList(found, FINDS.length) && isList(met, FOLK.length) && isIndex(lift, config.lifts.length + 1)
         && Object.keys(robot.upgrades).every(track => isIndex(upgrades[track], config.upgrades[track].length))
         && Object.keys(robot.items).every(kind => isIndex(items[kind], config.items[kind].max + 1))
         // The most the hull holds depends on its level, checked just above.
@@ -117,8 +133,9 @@ function loadRobot(saved, world) {
     place(robot, column, row);
     Object.assign(robot, {
         facing, money, cargo: [...cargo], hull, lives, record, zones, waterMs,
-        jetSpent: saved.jetSpent === true, gripSpent: saved.gripSpent === true,
-        found: [...found], met: [...met]
+        ...Object.fromEntries(["jetUsed", "gripUsed", "laserUsed"]
+            .map(key => [key, Number.isInteger(saved[key]) && saved[key] >= 0 ? saved[key] : 0])),
+        found: [...found], met: [...met], lift
     });
     for (const track in robot.upgrades) robot.upgrades[track] = upgrades[track];
     for (const kind in robot.items) robot.items[kind] = items[kind];

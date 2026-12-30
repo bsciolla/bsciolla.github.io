@@ -31,7 +31,7 @@ test("a ladder is 10 cells long at most, and holds the robot, which climbs it", 
     update(robot, world, 1000);
     assert.equal(robot.row, 20, "it doesn't fall");
     hold(robot, world, "up", 1000);
-    assert.ok(robot.row < 17);
+    assert.ok(robot.row < 18);
     const high = robot.row;
     hold(robot, world, "down", 1500);
     assert.ok(robot.row > high + 4);

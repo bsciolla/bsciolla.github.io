@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="gem-starstone-g0" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#0e0b00" stop-opacity="0.72"/><stop offset="0.55" stop-color="#0e0b00" stop-opacity="0.55"/><stop offset="1" stop-color="#0e0b00" stop-opacity="0"/></radialGradient>
+<linearGradient id="gem-starstone-g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa5"/><stop offset="1" stop-color="#ffda60"/></linearGradient>
+<linearGradient id="gem-starstone-g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdb63"/><stop offset="1" stop-color="#ffcb1f"/></linearGradient>
+<linearGradient id="gem-starstone-g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffe799"/></linearGradient>
+<linearGradient id="gem-starstone-g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe07a"/><stop offset="1" stop-color="#ffce2f"/></linearGradient>
+<linearGradient id="gem-starstone-g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd035"/><stop offset="1" stop-color="#f3ba00"/></linearGradient>
+<linearGradient id="gem-starstone-g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd858"/><stop offset="1" stop-color="#e7b100"/></linearGradient>
+<linearGradient id="gem-starstone-g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffecaf"/><stop offset="1" stop-color="#ffd752"/></linearGradient>
+<linearGradient id="gem-starstone-g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcb20"/><stop offset="1" stop-color="#bc9000"/></linearGradient>
+<linearGradient id="gem-starstone-g9" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecb500"/><stop offset="1" stop-color="#9c7800"/></linearGradient>
+</defs>
+<ellipse cx="24" cy="25" rx="20" ry="20" fill="url(#gem-starstone-g0)"/>
+<polygon points="9,21 16,12.5 16,21" fill="url(#gem-starstone-g1)"/>
+<polygon points="16,12.5 24,21 16,21" fill="url(#gem-starstone-g2)"/>
+<polygon points="16,12.5 32,12.5 24,21" fill="url(#gem-starstone-g3)"/>
+<polygon points="32,12.5 32,21 24,21" fill="url(#gem-starstone-g4)"/>
+<polygon points="32,12.5 39,21 32,21" fill="url(#gem-starstone-g5)"/>
+<polygon points="9,21 16,21 24,39" fill="url(#gem-starstone-g6)"/>
+<polygon points="16,21 24,21 24,39" fill="url(#gem-starstone-g7)"/>
+<polygon points="24,21 32,21 24,39" fill="url(#gem-starstone-g8)"/>
+<polygon points="32,21 39,21 24,39" fill="url(#gem-starstone-g9)"/>
+<polygon points="17,11.5 18.1,14.9 21.5,16 18.1,17.1 17,20.5 15.9,17.1 12.5,16 15.9,14.9" fill="#ffffff" opacity="0.95"/>
+<polygon points="33,23.6 33.6,25.4 35.4,26 33.6,26.6 33,28.4 32.4,26.6 30.6,26 32.4,25.4" fill="#ffffff" opacity="0.95"/>
+</svg>

@@ -6,6 +6,8 @@ export const FLOOR = 255;
 export const SAND = 1;    // values of world.fluid, 0 meaning none; fluids only fill EMPTY rock cells
 export const WATER = 2;
 export const SLUMP = 3;     // clay that pours: looks like clay, moves like sand
+export const OIL = 4;       // petroleum: flows like water, floats on it, and burns
+export const isLiquid = fluid => fluid === WATER || fluid === OIL;
 export const isGranular = fluid => fluid === SAND || fluid === SLUMP;
 export const LADDER = 1;    // bits of world.built: what the player has laid in an open cell
 export const PLATEAU = 2;   // a floor along the bottom of the cell, like the base
@@ -32,6 +34,8 @@ export function createWorld(seed) {
         find: new Uint8Array(cells),         // 0, or a curio of finds.js
         folk: new Uint8Array(cells),         // 0, or someone of folk.js
         places: [],                          // where the scripted layouts of layouts.js are
+        placedTo: 0,                         // the row down to which they have been laid
+        portals: [],                         // teleporter pairs, { a, b }: cell indexes, b null until laid
         random: createRng(seed)
     };
     world.rock.fill(ROCK.soil, columns, cells - columns);
@@ -50,6 +54,26 @@ export function isInside(world, column, row) {
 export function isBase(column, row) {
     return row === 0 && column >= config.baseFirstColumn && column <= config.baseLastColumn;
 }
+
+// The lift station a cell is in, counted from 1 at the top, or 0.
+export function liftAt(column, row) {
+    if (column < config.baseFirstColumn || column > config.baseLastColumn) return 0;
+    return config.lifts.indexOf(row) + 1;
+}
+
+// The row of the station to point to from a cell: one at about its depth, that it isn't in; or null.
+export function liftNear(column, row) {
+    const near = config.lifts.find(lift => Math.abs(lift - row) <= config.liftPointerRows);
+    return near === undefined || liftAt(column, row) ? null : near;
+}
+
+// The deep mine a row is in; undefined above them.
+export const mineAt = row => config.mines.findLast(mine => row > mine.fromRow);
+
+// Plain rock: what gems, curios and hazards can be put in.
+export const PLAIN = new Set(["soil", "clay", "sandstone", "granite", "basalt", "packed", "limestone", "slate",
+    "marble", "permafrost", "tarstone", "gneiss", "darkstone",
+    "schist", "sandrock", "shale", "conglomerate", "quartzite", "chalk"].map(key => ROCK[key]));
 
 // The settings of the rock in a cell; undefined for an empty cell or the floor.
 export function rockAt(world, index) {

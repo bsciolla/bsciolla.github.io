@@ -1,7 +1,7 @@
 // Sand and water, a step at a time. Only the cells in `active`, those near a recent change, are looked
 // at, so a map at rest costs nothing. A step swaps values in world.fluid and does nothing else to it.
 import { config } from "./config.js";
-import { EMPTY, SAND, SLUMP, WATER, cellIndex, isGranular, isInside } from "./world.js";
+import { EMPTY, OIL, SAND, SLUMP, WATER, cellIndex, isGranular, isInside } from "./world.js";
 
 const LATER = -1;   // no move this step, but one may be possible at the next
 
@@ -49,11 +49,16 @@ export function stepFluids(fluids, world, occupied) {
 
     // Bottom row first, so that a column of fluid falls as one. A row's cells are listed when its
     // turn comes, which includes those woken by the rows below.
+    // Only rows with something active are gone through: a move can wake no further up than one row.
+    const live = new Uint8Array(world.rows);
+    for (const index of fluids.active) live[Math.floor(index / world.columns)] = 1;
     for (let row = world.rows - 1; row >= 0; row--) {
+        if (!live[row]) continue;
         const columns = [];
         for (let column = 0; column < world.columns; column++) {
             if (fluids.active.has(cellIndex(world, column, row))) columns.push(column);
         }
+        if (columns.length && row) live[row - 1] = 1;
         for (const column of columns) moveCell(fluids, world, column, row, step);
     }
 }
@@ -66,7 +71,7 @@ function moveCell(fluids, world, column, row, step) {
     let target = null;
     if (fluid === SAND) target = sandTarget(world, column, row, step, config.sandDropReach);
     else if (fluid === SLUMP) target = sandTarget(world, column, row, step, 0);
-    else if (fluid === WATER) target = waterTarget(world, column, row, step);
+    else if (fluid === WATER || fluid === OIL) target = waterTarget(world, column, row, step, fluid);
     if (target === LATER) return;
     fluids.active.delete(index);
     if (target === null) return;
@@ -107,7 +112,11 @@ function slide(world, column, row, step, reach) {
 // Below, else diagonally below, else one cell along the row towards the nearest drop. Without a drop
 // in reach it stays put, unless there is water on top of it, which then pushes it along: pools level
 // out, and it can't slosh about for ever.
-function waterTarget(world, column, row, step) {
+function waterTarget(world, column, row, step, fluid) {
+    // Water is the heavier: it sinks through petroleum, which rises.
+    if (fluid === WATER && isHollow(world, column, row + 1) && world.fluid[cellIndex(world, column, row + 1)] === OIL) {
+        return cellIndex(world, column, row + 1);
+    }
     for (const dx of [0, step.side, -step.side]) {
         if (isHollow(world, column + dx, row) && isOpen(world, column + dx, row + 1)) {
             return cellIndex(world, column + dx, row + 1);
@@ -115,7 +124,7 @@ function waterTarget(world, column, row, step) {
     }
     const downhill = slide(world, column, row, step, config.waterDropReach);
     if (downhill !== null || !isInside(world, column, row - 1)) return downhill;
-    if (world.fluid[cellIndex(world, column, row - 1)] !== WATER) return null;
+    if (world.fluid[cellIndex(world, column, row - 1)] !== fluid) return null;
     const side = [step.side, -step.side].find(dx => isOpen(world, column + dx, row));
     return side === undefined ? null : cellIndex(world, column + side, row);
 }

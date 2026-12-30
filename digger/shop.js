@@ -3,7 +3,7 @@ import { config } from "./config.js";
 import { stats } from "./robot.js";
 import { isBase } from "./world.js";
 
-export const tracks = ["motors", "drill", "cargo", "hull", "shocks", "jump", "claws", "jetpack", "lamp", "shield"];
+export const tracks = ["motors", "drill", "cargo", "hull", "shocks", "jump", "claws", "jetpack", "laser", "lamp", "shield"];
 
 // The rows of the two menus, from the top.
 export const baseRows = ["repair", ...tracks, ...Object.keys(config.items)];
@@ -43,6 +43,8 @@ export function buy(robot, track) {
     robot.money -= cost;
     robot.upgrades[track]++;
     robot.hull += stats(robot).maxHull - maxHull;   // a bigger hull comes with its new points
+    const { jetTime, gripTime } = stats(robot);   // and new claws or jetpack are ready to use
+    Object.assign(robot, { jetMs: jetTime, gripMs: gripTime, jetSpent: false, gripSpent: false });
     return true;
 }
 

@@ -11,7 +11,11 @@ const worlds = seeds.map(seed => generateWorld(seed));
 const columnOf = index => index % columns;
 const rowOf = index => Math.floor(index / columns);
 const plain = [ROCK.soil, ROCK.clay, ROCK.sandstone, ROCK.granite, ROCK.basalt,
-    ROCK.packed, ROCK.limestone, ROCK.slate];
+    ROCK.packed, ROCK.limestone, ROCK.slate,
+    ROCK.marble, ROCK.permafrost, ROCK.tarstone, ROCK.gneiss, ROCK.darkstone,
+    ROCK.schist, ROCK.sandrock, ROCK.shale, ROCK.conglomerate, ROCK.quartzite, ROCK.chalk];
+// The rules of the natural ground are for the rows above the deep mines, which have their own.
+const upper = config.mines[0].fromRow;
 const hazards = [ROCK.rubble, ROCK.ice, ROCK.gas, ROCK.hot, ROCK.loose, ROCK.crumbly];
 
 function neighbours(index, diagonals = false) {
@@ -118,9 +122,9 @@ const scriptedIn = world => new Set(world.layout.scripted);
 
 test("every empty cell belongs to a chamber, a shaft, a pocket, a vault, a room or a niche", () => {
     for (const world of worlds) {
-        const { chambers, shafts, pockets, slumps, vaults, scripted, niches } = world.layout;
+        const { chambers, shafts, pockets, oil, slumps, vaults, niches, stations, deep } = world.layout;
         const dug = new Set([...slumps.flat(), ...chambers.flatMap(chamber => chamber.cells), ...shafts.flat(),
-            ...pockets.flat(), ...vaults.flatMap(interior), ...scripted, ...niches]);
+            ...pockets.flat(), ...oil.flat(), ...vaults.flatMap(interior), ...niches, ...stations, ...deep]);
         world.rock.forEach((rock, index) => {
             if (rowOf(index) > 0 && rock === EMPTY) assert.ok(dug.has(index));
         });
@@ -169,9 +173,9 @@ test("shafts link the caves from the first one deep down", () => {
         assert.ok(within(shafts.length, generation.shafts), `${shafts.length} shafts`);
         const system = reach(chambers[0].cells[0], index => rowOf(index) > 0 && world.rock[index] === EMPTY);
         const deepest = Math.max(...[...system].map(rowOf));
-        assert.ok(deepest >= 100, `only down to row ${deepest}`);
+        assert.ok(deepest >= 200, `only down to row ${deepest}`);
         const linked = chambers.filter(chamber => system.has(chamber.cells[0])).length;
-        assert.ok(linked >= 8, `${linked} chambers linked`);
+        assert.ok(linked >= 16, `${linked} chambers linked`);
     }
 });
 
@@ -283,12 +287,13 @@ test("gems are caveGemBias times as likely next to cave air", () => {
     const gems = [0, 0];
     const cells = [0, 0];
     for (const world of worlds) {
-        const vaults = new Set([...world.layout.vaults.flatMap(interior), ...world.layout.scripted,
+        const vaults = new Set([...world.layout.vaults.flatMap(interior),
             ...world.layout.niches]);   // niches are dug after the gems are scattered
         const caveAir = index => rowOf(index) > 0 && world.rock[index] === EMPTY && !world.fluid[index]
             && !vaults.has(index);
         const beside = Array.from(world.rock, (_, index) => neighbours(index).some(caveAir) ? 1 : 0);
         config.gems.forEach(({ fromRow, toRow }, i) => {
+            if (fromRow >= upper) return;   // the deep ones have caves of their own
             for (let index = fromRow * columns; index < (toRow + 1) * columns; index++) {
                 if (!plain.includes(world.rock[index]) || vaults.has(index)) continue;
                 cells[beside[index]]++;
@@ -310,9 +315,9 @@ test("all the rocks are there, each in its place", () => {
             if (rock === ROCK.sandstone || rock === ROCK.basalt) assert.ok(row >= fromRow - generation.borderWave);
             if (rock === ROCK.soil) assert.ok(row <= toRow + generation.borderWave);
             const lens = generation.lenses.find(({ rock: key }) => ROCK[key] === rock);
-            if (lens) assert.ok(within(row, lens.rows));
+            if (lens && row < upper) assert.ok(within(row, lens.rows));
             if (rock === ROCK.loose) assert.ok(within(row, generation.looseRows));
-            if (rock === ROCK.crumbly) assert.ok(within(row, generation.crumblyRows));
+            if (rock === ROCK.crumbly && row < upper) assert.ok(within(row, generation.crumblyRows));
             if (rock === ROCK.granite) assert.ok(row >= generation.graniteFromRow);
         });
 
@@ -328,7 +333,7 @@ test("hazards keep to their rows and places", () => {
         world.fluid.forEach((fluid, index) => { if (fluid === WATER) water.push(index); });
         const scripted = scriptedIn(world);
         world.rock.forEach((rock, index) => {
-            if (!hazards.includes(rock) || scripted.has(index)) return;
+            if (!hazards.includes(rock) || scripted.has(index) || rowOf(index) >= upper) return;
             const row = rowOf(index);
             assert.ok(!nearBase(index));
             if (rock === ROCK.gas) assert.ok(row >= generation.gasFromRow);
@@ -350,7 +355,7 @@ test("hazards keep to their rows and places", () => {
 test("the shallowest example of each hazard stands alone", () => {
     for (const world of worlds) {
         const scripted = scriptedIn(world);
-        const natural = (rock, index) => scripted.has(index) ? 0 : rock;
+        const natural = (rock, index) => scripted.has(index) || rowOf(index) >= upper ? 0 : rock;
         for (const id of hazards) {
             const patches = groups(world.rock.map((rock, index) => natural(rock, index) === id ? 1 : 0), true);
             const first = patches[0].cells;   // the first found is the shallowest
@@ -405,7 +410,7 @@ test("vaults are walled all round with obsidian and hold rubies and diamonds", (
 test("some clay is ready to pour, shut in until it is dug beside", () => {
     for (const world of worlds) {
         const { slumps } = world.layout;
-        assert.ok(slumps.length > 15, `${slumps.length} slumps`);
+        assert.ok(slumps.length > 30, `${slumps.length} slumps`);
         const cells = slumps.flat();
         for (const index of cells) {
             assert.equal(world.fluid[index], SLUMP);

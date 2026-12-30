@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<linearGradient id="rock-granite-4-g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c3c5ce"/><stop offset="1" stop-color="#9a9ca8"/></linearGradient>
+<linearGradient id="rock-granite-4-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8d9de"/><stop offset="1" stop-color="#b3b5be"/></linearGradient>
+<linearGradient id="rock-granite-4-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a59799"/><stop offset="1" stop-color="#85797f"/></linearGradient>
+<linearGradient id="rock-granite-4-g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#696d7a"/><stop offset="1" stop-color="#575a67"/></linearGradient>
+<linearGradient id="rock-granite-4-g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#474a57"/><stop offset="1" stop-color="#31333f"/></linearGradient>
+<linearGradient id="rock-granite-4-g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9cad1"/><stop offset="1" stop-color="#9d999f"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="48" height="48" fill="#777a84"/>
+<polygon points="8.3,41 10.2,45.6 4.2,47.5 0.7,43.4 4.1,39.7" fill="url(#rock-granite-4-g3)"/>
+<polygon points="33.9,46.3 33,44.2 35.1,41.8 37.1,44.1 37.7,46.7" fill="url(#rock-granite-4-g2)"/>
+<polygon points="18.8,3.3 17,5.8 13.6,5.4 13.7,2.4 18.3,0.9" fill="url(#rock-granite-4-g0)"/>
+<polygon points="8.8,31 6.1,33.2 0.6,31.8 2.3,28.6 6.4,28" fill="url(#rock-granite-4-g3)"/>
+<polygon points="3.4,21.9 7.3,22.1 8.2,25.5 4.3,27.1 2.7,24.6" fill="url(#rock-granite-4-g3)"/>
+<polygon points="46.6,28.5 44.1,30.6 39.9,29.1 39.4,24.7 44,25.3" fill="url(#rock-granite-4-g0)"/>
+<polygon points="37.9,6.1 36.4,9.2 32.1,10.1 31.2,7.2 30.9,3.9 33.8,3.5" fill="url(#rock-granite-4-g3)"/>
+<polygon points="13.3,17.2 9.2,16.1 9.1,11.8 13.2,11.4 16,12.1 16.3,16.2" fill="url(#rock-granite-4-g0)"/>
+<polygon points="41,44.5 39.1,42.4 40.3,38.8 45.5,37 47.4,40.4 44.7,43.5" fill="url(#rock-granite-4-g4)"/>
+<polygon points="36.1,13.3 35.4,17.2 30,19.2 27.5,16.5 29.2,11.8" fill="url(#rock-granite-4-g0)"/>
+<polygon points="15.8,36.5 12.9,37.3 10.6,34.4 12.3,31.1 15.6,32.4" fill="url(#rock-granite-4-g4)"/>
+<polygon points="45.7,15 46.5,19.8 42.6,19.9 38.3,16.6 42.4,13" fill="url(#rock-granite-4-g4)"/>
+<polygon points="29.1,5.9 26.3,9.2 21.5,9.1 21.2,4.5 25.4,3.9" fill="url(#rock-granite-4-g4)"/>
+<polygon points="15.4,24.8 17.5,27.5 18.6,29.6 15.2,30.2 11.4,29.4 12.9,26.9" fill="url(#rock-granite-4-g4)"/>
+<polygon points="31.5,38.8 27,41.9 24.5,37.7 27.6,34 32.4,35.4" fill="url(#rock-granite-4-g3)"/>
+<polygon points="19.3,12.1 24.3,10.6 26.1,13.2 27,16.4 21.6,17 17.8,15.7" fill="url(#rock-granite-4-g0)"/>
+<polygon points="11.7,17.4 15.1,18.6 14.3,20.5 11.1,21.7 8.6,19.7" fill="url(#rock-granite-4-g0)"/>
+<polygon points="47.3,12.2 43.4,12.6 40.9,9.5 45.1,6.4 47,8.8" fill="url(#rock-granite-4-g0)"/>
+<polygon points="18.9,42.4 21.9,44.3 20,46.8 15.4,46 16.8,43" fill="url(#rock-granite-4-g0)"/>
+<polygon points="8,17.2 6.5,20.5 2.6,20.7 2.4,17 4.7,15" fill="url(#rock-granite-4-g2)"/>
+<polygon points="44.7,3.9 45.8,2.4 47.2,3 46.9,4.7 45.5,5.5" fill="url(#rock-granite-4-g4)"/>
+<polygon points="19.6,33.2 21.2,33.8 20.3,34.9 19.6,35.5 18.9,34.2" fill="url(#rock-granite-4-g3)"/>
+<polygon points="19.7,38.8 18.1,40.3 17.4,38.5 19.1,37.1" fill="url(#rock-granite-4-g3)"/>
+<polygon points="21.6,34.5 24.3,34.4 23.3,36.9" fill="url(#rock-granite-4-g1)"/>
+<polygon points="21.2,26.6 22.9,27.1 22.7,28.5 21,29.3 20,27.7" fill="url(#rock-granite-4-g4)"/>
+<polygon points="17.4,21.9 17.9,19 20.6,21.2" fill="url(#rock-granite-4-g4)"/>
+<polygon points="41.3,5.2 40.6,4.5 40.2,2.5 42.5,3 43.3,4.1" fill="url(#rock-granite-4-g1)"/>
+<polygon points="5.9,34.2 7.2,34.8 6,36.3 5,35.3" fill="url(#rock-granite-4-g4)"/>
+<polygon points="40.1,35.9 42.2,34.1 43.5,36.5 41.7,37" fill="url(#rock-granite-4-g0)"/>
+<polygon points="22.7,20.5 23.7,20.6 23.6,21.7 22.4,21.7 21.9,20.7" fill="url(#rock-granite-4-g4)"/>
+<polygon points="27.9,43.9 28.8,45.2 28.3,46.8 26.4,46.1 26.5,43.8" fill="url(#rock-granite-4-g4)"/>
+<polygon points="17.9,8.7 19.5,7.7 20.5,9 19.4,10.2" fill="url(#rock-granite-4-g0)"/>
+<polygon points="19.7,22.6 21.7,22 22.8,24.2 21.1,25.4 19.3,24.9" fill="url(#rock-granite-4-g0)"/>
+<polygon points="14,8.4 15.9,7.3 15.6,10.1 14.3,10.3" fill="url(#rock-granite-4-g0)"/>
+<polygon points="44.6,46.8 45.2,46.3 45.8,47.1 45,47.6" fill="url(#rock-granite-4-g0)"/>
+<polygon points="39.3,32.6 39.6,34 38.6,34.3 37.4,33.7 38.1,32.6" fill="url(#rock-granite-4-g0)"/>
+<polygon points="9.7,24.2 10.9,26.5 8.3,26.3" fill="url(#rock-granite-4-g1)"/>
+<polygon points="19.9,7.1 18.8,5.6 20.2,6" fill="url(#rock-granite-4-g3)"/>
+<polygon points="10.6,9.3 10.2,8.2 11.6,8.6" fill="url(#rock-granite-4-g0)"/>
+<polygon points="0.8,11.8 0.4,10.6 1.3,9.3 2.6,10.3 2.3,11.3" fill="url(#rock-granite-4-g1)"/>
+<polygon points="43.2,1.5 44.3,0.6 45,1 45.2,2.2 44,2.2" fill="url(#rock-granite-4-g0)"/>
+<polygon points="43.9,45.8 42.7,47.4 42.1,44.9" fill="url(#rock-granite-4-g1)"/>
+<polygon points="28.9,33.8 27.2,33.2 27.7,31.8 29.4,31.5 30,33.3" fill="url(#rock-granite-4-g3)"/>
+<polygon points="30.8,42.5 32.4,42.9 31,43.8" fill="url(#rock-granite-4-g4)"/>
+<polygon points="45.4,31.7 44.4,32.3 43.8,31.3 44.3,30.9 45.4,30.9" fill="url(#rock-granite-4-g4)"/>
+<polygon points="2.4,5.5 4.2,2.7 5.1,5.4" fill="url(#rock-granite-4-g0)"/>
+<polygon points="10.1,9.1 9.4,10 7.6,10.1 7.2,8.6 8.6,7.7" fill="url(#rock-granite-4-g3)"/>
+<polygon points="14.4,24.5 13,22.9 14.2,21.9" fill="url(#rock-granite-4-g1)"/>
+<polygon points="10.8,30.3 9.5,29.5 10,28.5 11.3,29.4" fill="url(#rock-granite-4-g0)"/>
+<polygon points="15.1,38.6 16.9,39 15.9,40.1" fill="url(#rock-granite-4-g4)"/>
+<polygon points="45.8,21 45.8,22.3 44.3,22.8 43.7,21.4" fill="url(#rock-granite-4-g4)"/>
+<polygon points="7.7,37.7 8.9,36.9 10.1,37.4 8.6,38.9" fill="url(#rock-granite-4-g3)"/>
+<polygon points="30.7,9 29.6,9.4 29.3,8.6 30,7.8 30.6,8.1" fill="url(#rock-granite-4-g4)"/>
+<polygon points="3.4,36.2 2,37.7 0.7,36.5 2.1,35.4" fill="url(#rock-granite-4-g3)"/>
+<polygon points="40,23.9 40.3,22.3 41.3,22.5 41.3,23.9" fill="url(#rock-granite-4-g4)"/>
+<polygon points="11.4,44.1 12.5,42 13.7,44.1 12.3,45.6" fill="url(#rock-granite-4-g1)"/>
+<polygon points="3.3,7.7 2.2,8.2 1.7,7.3 2.5,7" fill="url(#rock-granite-4-g0)"/>
+<polygon points="31.5,46.2 29.1,46 29.5,44.5 31.4,44.8" fill="url(#rock-granite-4-g4)"/>
+<polygon points="27.3,26.2 31.8,20.7 39.3,23.2 35.3,31.2" fill="url(#rock-granite-4-g5)"/>
+<polygon points="27.3,26.2 31.8,20.7 33.3,26.2" fill="#ffffff" opacity="0.2"/>
+</svg>

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
-import { EMPTY, FLOOR, ROCK, SAND, WATER, breakCell, cellIndex, createWorld, materialAt } from "../digger/world.js";
+import { EMPTY, FLOOR, OIL, ROCK, SAND, WATER, breakCell, cellIndex, createWorld, materialAt } from "../digger/world.js";
 import { createRobot, place, placeCharge, press, update } from "../digger/robot.js";
 import { createHazards, notice, updateHazards } from "../digger/hazards.js";
 
@@ -468,4 +468,19 @@ test("cracked earth comes down and buries too, and poured clay is soft to a blas
     hazards.pending.push({ index: at(21, 20), left: 0 });
     updateHazards(hazards, world, 16, robot);
     assert.equal(world.fluid[at(20, 20)], 0);
+});
+
+test("petroleum that meets hot rock goes up, and takes the rest of the pool with it", () => {
+    const { world, robot, at, put, run, of } = setup();
+    for (let x = 10; x <= 20; x++) {
+        put(x, 30);
+        world.fluid[at(x, 30)] = OIL;
+    }
+    put(9, 30, "hot");
+    world.revealed.fill(1);
+    for (let n = 0; n < 400; n++) run(16);
+    assert.ok(world.fluid.every(fluid => fluid !== OIL));
+    assert.ok(of("exploded").length >= 3);
+    assert.ok(of("exploded").every(event => event.cause === "oil"));
+    assert.equal(robot.hull, 100, "it was well away");
 });

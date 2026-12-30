@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<linearGradient id="rock-tarstone-1-g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#564a2a"/><stop offset="1" stop-color="#3f361f"/></linearGradient>
+<linearGradient id="rock-tarstone-1-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4e2c"/><stop offset="1" stop-color="#423921"/></linearGradient>
+<linearGradient id="rock-tarstone-1-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#433a21"/><stop offset="1" stop-color="#2e2817"/></linearGradient>
+<linearGradient id="rock-tarstone-1-g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4d4326"/><stop offset="1" stop-color="#37301b"/></linearGradient>
+<linearGradient id="rock-tarstone-1-g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#473d23"/><stop offset="1" stop-color="#322b18"/></linearGradient>
+<linearGradient id="rock-tarstone-1-g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#524728"/><stop offset="1" stop-color="#3b331d"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="48" height="48" fill="#272113"/>
+<polygon points="38.1,31.3 46.5,39.8 47,41.4 47,41.7 37.7,46.4 35.6,34.6" fill="url(#rock-tarstone-1-g0)"/>
+<polygon points="38.1,31.3 46.5,39.8 45.8,39.7 38.7,32.6" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="37.7,46.4 35.6,34.6 36.6,35.4 38.4,45.3" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="35.6,34.6 38.1,31.3 38.7,32.6 36.6,35.4" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="34,17.7 43.5,12.8 45.3,17.3 44.9,23.2 42.9,28.9 34.4,30.7 32.8,26.7 33.5,18.4" fill="url(#rock-tarstone-1-g1)"/>
+<polygon points="34,17.7 43.5,12.8 42.8,14.2 34.8,18.4" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="43.5,12.8 45.3,17.3 44.3,18 42.8,14.2" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="32.8,26.7 33.5,18.4 34.4,19 33.8,26" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="16.2,3.5 24.5,1.7 27.4,10.5 24.9,14.5 17,11.7 15.9,8.3" fill="url(#rock-tarstone-1-g1)"/>
+<polygon points="16.2,3.5 24.5,1.7 24,2.8 17,4.2" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="17,11.7 15.9,8.3 16.7,8.3 17.6,11.2" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="15.9,8.3 16.2,3.5 17,4.2 16.7,8.3" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="10.2,15.2 1.8,6.6 2.3,0.3 10.1,3.1" fill="url(#rock-tarstone-1-g2)"/>
+<polygon points="45.5,22.4 46,16.1 46.6,17 46.2,22.3" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="14.4,20.7 22.2,23.5 21.6,24 15,21.6" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="21.5,22.6 19.6,18.5 19.7,18.2 29.3,9.2 30.6,11.1 31.8,23.3 31.7,23.5" fill="url(#rock-tarstone-1-g3)"/>
+<polygon points="21.5,22.6 19.6,18.5 20.7,18.4 22.2,21.9" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="19.7,18.2 29.3,9.2 28.8,10.6 20.7,18.2" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="29.3,9.2 30.6,11.1 29.9,12.2 28.8,10.6" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="4.1,20.4 3.7,18.5 4.4,6.4 6.7,2.2 12.6,2.9 13.5,5.2 13.8,11.1" fill="url(#rock-tarstone-1-g4)"/>
+<polygon points="3.7,18.5 4.4,6.4 5,6.9 4.5,17.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="16.8,47.1 19.1,42.9 19.4,44.1 17.4,47.6" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="40.6,6.1 46.5,6.8 45.8,7.8 40.9,7.3" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="3.4,41.3 4.3,43.6 3.5,44.3 2.7,42.3" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="29.9,13.4 28.4,1.1 39.5,1.2 38.9,9.2 37.9,11.5" fill="url(#rock-tarstone-1-g0)"/>
+<polygon points="29.9,13.4 28.4,1.1 29.5,2.1 30.7,12.5" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="28.4,1.1 39.5,1.2 38.8,2.2 29.5,2.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="31.8,35.5 32.6,37.8 32.9,43.9 32.5,44.9 21.7,45 20.4,43.3 19.8,37.2" fill="url(#rock-tarstone-1-g0)"/>
+<polygon points="21.7,45 20.4,43.3 21.5,43 22.7,44.4" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="20.4,43.3 19.8,37.2 21.1,37.8 21.5,43" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="19.8,37.2 31.8,35.5 31.1,36.4 21.1,37.8" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="14.5,34.9 16.8,46.7 16.4,47.4 5.4,42.6 5.6,34.6 5.9,33.5" fill="url(#rock-tarstone-1-g5)"/>
+<polygon points="5.4,42.6 5.6,34.6 6.4,35.4 6.3,42.2" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="5.9,33.5 14.5,34.9 13.9,35.7 6.7,34.5" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="34.6,35.4 34.2,43.8 24.1,44.6 22.6,33.3 23.7,30.8" fill="url(#rock-tarstone-1-g4)"/>
+<polygon points="24.1,44.6 22.6,33.3 23.5,34 24.7,43.5" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="22.6,33.3 23.7,30.8 24.3,31.9 23.5,34" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="23.7,30.8 34.6,35.4 33.6,35.7 24.3,31.9" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="21.5,25.8 23.2,29.7 22.5,34.5 11.4,40.3 10.5,38 10,30.9 11.5,26.8" fill="url(#rock-tarstone-1-g1)"/>
+<polygon points="10.5,38 10,30.9 10.9,31.1 11.4,37.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="10,30.9 11.5,26.8 12.2,27.7 10.9,31.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="11.5,26.8 21.5,25.8 20.6,26.9 12.2,27.7" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="15.1,17.6 16.1,21.4 15.1,27.5 12.9,30.7 4.1,29.6 4,23.3" fill="url(#rock-tarstone-1-g4)"/>
+<polygon points="15.1,17.6 16.1,21.4 15.3,22 14.5,18.8" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="42.5,14.8 42.4,8.5 43.5,8.8 43.7,14.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="12.1,45.5 23.2,39.8 22.6,41 13.2,45.8" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="0.7,32.9 0.6,26.8 11,27.7 10.7,38.2 9.2,40" fill="url(#rock-tarstone-1-g5)"/>
+<polygon points="0.7,32.9 0.6,26.8 1.5,27.8 1.6,32.9" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="0.6,26.8 11,27.7 10.2,28.6 1.5,27.8" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="10,2.4 10.1,2.2 18.3,0.5 19.8,11.8 18.3,16.1 9.7,12.9" fill="url(#rock-tarstone-1-g0)"/>
+<polygon points="10.1,2.2 18.3,0.5 17.7,1.6 10.8,3.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="9.7,12.9 10,2.4 10.7,3.2 10.4,12.1" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="34.6,14.7 31.8,6.2 33.8,0.3 42.3,7.7 40.4,15.6" fill="url(#rock-tarstone-1-g4)"/>
+<polygon points="34.6,14.7 31.8,6.2 32.6,6.6 34.9,13.8" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="31.8,6.2 33.8,0.3 34.2,1.7 32.6,6.6" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="33.8,0.3 42.3,7.7 41.4,7.9 34.2,1.7" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="33.5,22.9 34.3,30 22.4,31.7 21.5,29.5 23.6,21.8 25,20.1" fill="url(#rock-tarstone-1-g3)"/>
+<polygon points="22.4,31.7 21.5,29.5 22.3,28.9 23.1,30.8" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="21.5,29.5 23.6,21.8 24.1,22.5 22.3,28.9" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="23.6,21.8 25,20.1 25.3,21 24.1,22.5" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="25,20.1 33.5,22.9 32.4,23.4 25.3,21" fill="#7d6c3e" opacity="0.34"/>
+<polygon points="4.7,26.3 3.7,26.9 1.7,26.6 0.7,25.8 1.3,24.1 3,23.5 4.3,23.8 5.3,24.7" fill="#76663a" opacity="0.45"/>
+<polygon points="2.8,26.1 1.4,25.3 1,24.1 2.2,23 3.2,22.8 4.8,23.8 5,25.3 4,25.7" fill="#1e1a0f"/>
+<polygon points="46.1,4.1 47,4.4 47.4,5.4 47.1,5.9 45.7,6.2 44.7,5.8 44.4,5 45.1,4.2" fill="#76663a" opacity="0.45"/>
+<polygon points="46.6,3.9 47.2,4.6 46.8,5.2 45.8,5.6 45.3,5.3 44.8,4.4 45.1,3.9 46.1,3.6" fill="#1e1a0f"/>
+<polygon points="2.6,23.1 1.4,22.2 1.6,20.9 2.3,20.2 3.7,20.3 4.9,21 4.8,22.2 3.9,23.1" fill="#76663a" opacity="0.45"/>
+<polygon points="2.7,19.9 3.9,19.7 4.4,20.5 4.5,21.5 3.9,22.3 2.9,22.3 2,21.4 1.8,20.6" fill="#1e1a0f"/>
+<polygon points="1,44.8 1.8,44.4 2.8,44.4 3.3,45 3.2,45.6 2.1,46.1 1.2,46 0.7,45.5" fill="#76663a" opacity="0.45"/>
+<polygon points="2.8,45.2 2.2,45.3 1.4,45.3 1.2,44.7 1.4,44.2 1.8,43.9 2.6,43.9 3,44.5" fill="#1e1a0f"/>
+</svg>

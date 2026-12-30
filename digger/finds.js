@@ -1,12 +1,13 @@
-// Curios: one of each lies somewhere in a map, and pays the moment the robot picks it up.
+// Curios: a few of them, drawn by lot, lie in each map, and pay the moment the robot picks one up.
 // world.find holds their ids, the position here plus one. Saves hold ids: add at the end.
-import { EMPTY, ROCK, cellIndex, isInside } from "./world.js";
+import { config } from "./config.js";
+import { EMPTY, PLAIN, ROCK, cellIndex } from "./world.js";
 
 const find = (name, icon, value, fromRow, toRow, note) => ({ name, icon, value, fromRow, toRow, note });
-const top = (name, icon, value, note) => find(name, icon, value, 2, 20, note);
-const clay = (name, icon, value, note) => find(name, icon, value, 21, 45, note);
-const stone = (name, icon, value, note) => find(name, icon, value, 46, 85, note);
-const deep = (name, icon, value, note) => find(name, icon, value, 86, 124, note);
+const top = (name, icon, value, note) => find(name, icon, value, 4, 40, note);
+const clay = (name, icon, value, note) => find(name, icon, value, 41, 90, note);
+const stone = (name, icon, value, note) => find(name, icon, value, 91, 170, note);
+const deep = (name, icon, value, note) => find(name, icon, value, 171, 574, note);
 
 export const FINDS = [
     top("Left sock", "🧦", 15, "The right one is presumably further down."),
@@ -67,8 +68,7 @@ export const FINDS = [
 export const findAt = (world, index) => FINDS[world.find[index] - 1];
 
 // Rock a curio can be embedded in: nothing that moves or blows up, so that none is ever lost.
-const embeds = new Set([ROCK.soil, ROCK.clay, ROCK.sandstone, ROCK.granite, ROCK.basalt,
-    ROCK.packed, ROCK.limestone, ROCK.slate]);
+const embeds = PLAIN;
 
 const onFloor = (world, column, row) => {
     const index = cellIndex(world, column, row);
@@ -76,33 +76,55 @@ const onFloor = (world, column, row) => {
     return world.rock[index] === EMPTY && !world.fluid[index] && world.rock[below] !== EMPTY;
 };
 
-// Puts one of each curio into the map: most lie on a floor in the open, the rest are set in rock.
-// `spots` are cells that scripted layouts keep for them. `free(index)` rules out the rest.
+// Curios and people are rare: the map is cut by depth into slices of at least
+// config.generation.screensPerFind screens, and each holds one of each at most. They keep away from
+// the edges of their slice, so that two of a kind are never on screen together.
+export function slices(world) {
+    const screen = config.viewWidth * config.viewHeight / config.cellSize ** 2;   // in cells
+    const count = Math.floor(world.columns * world.rows / (screen * config.generation.screensPerFind));
+    const height = world.rows / count;
+    return Array.from({ length: count }, (_, n) =>
+        [Math.round(n * height + height / 5), Math.round((n + 1) * height - height / 5)]);
+}
+
+// Draws by lot one of `list` (curios or people) that belongs in a slice and isn't in `grid` yet:
+// its id and the rows it may go in, or null.
+export function drawOne(list, random, [first, last], grid) {
+    const fitting = list.map((_, n) => n + 1).filter(id => !grid.includes(id)
+        && list[id - 1].fromRow <= last && list[id - 1].toRow >= first);
+    if (!fitting.length) return null;
+    const id = fitting[Math.floor(random() * fitting.length)];
+    const { fromRow, toRow } = list[id - 1];
+    return { id, from: Math.max(first, fromRow), to: Math.min(last, toRow) };
+}
+
+export const rowWithin = (world, index, from, to) => {
+    const row = Math.floor(index / world.columns);
+    return row >= from && row <= to;
+};
+
+// Puts a few curios into the map: most lie on a floor in the open, the rest are set in rock. `spots`
+// are cells that scripted layouts keep for them, used half the time when a slice has one.
+// `free(index)` rules out the rest.
 export function placeFinds(world, random, spots = [], free = () => true) {
     const taken = index => world.find[index] || world.gem[index] || world.folk[index];
-    const waiting = FINDS.map((_, n) => n + 1);
-    for (const index of spots) {
-        const row = Math.floor(index / world.columns);
-        const fits = waiting.filter(id => row >= FINDS[id - 1].fromRow - 6 && row <= FINDS[id - 1].toRow + 6);
-        if (!fits.length || taken(index)) continue;
-        const id = fits[Math.floor(random() * fits.length)];
-        world.find[index] = id;
-        waiting.splice(waiting.indexOf(id), 1);
-    }
-    for (const id of waiting) {
-        const { fromRow, toRow } = FINDS[id - 1];
+    for (const slice of slices(world)) {
+        const drawn = drawOne(FINDS, random, slice, world.find);
+        if (!drawn) continue;
+        const { id, from, to } = drawn;
+        const rooms = spots.filter(index => rowWithin(world, index, from, to) && !taken(index));
         const open = [];
         const buried = [];
-        for (let row = fromRow; row <= Math.min(toRow, world.rows - 2); row++) {
+        for (let row = from; row <= Math.min(to, world.rows - 2); row++) {
             for (let column = 0; column < world.columns; column++) {
-                if (!isInside(world, column, row)) continue;
                 const index = cellIndex(world, column, row);
                 if (taken(index) || !free(index)) continue;
                 if (onFloor(world, column, row)) open.push(index);
                 else if (embeds.has(world.rock[index])) buried.push(index);
             }
         }
-        const list = open.length && (random() < 0.6 || !buried.length) ? open : buried;
+        const list = rooms.length && random() < 0.5 ? rooms
+            : open.length && (random() < 0.6 || !buried.length) ? open : buried;
         if (list.length) world.find[list[Math.floor(random() * list.length)]] = id;
     }
 }

@@ -4,7 +4,7 @@
 // renderer reads the lists.
 import { config } from "./config.js";
 import {
-    EMPTY, FLOOR, PLATEAU, ROCK, WATER, breakCell, cellIndex, isGranular, isInside, isSolid, materialAt, rockAt
+    EMPTY, FLOOR, OIL, PLATEAU, ROCK, WATER, breakCell, cellIndex, isGranular, isInside, isLiquid, isSolid, materialAt, rockAt
 } from "./world.js";
 import { bury, hurt, occupiedCells, stats } from "./robot.js";
 
@@ -19,7 +19,7 @@ export function createHazards() {
         charges: [],            // { index, left }     ms before it goes off
         shaking: [],            // { index, left, group }             about to fall
         falling: [],            // { index, elapsed, group, way }     it stays in world.rock at `index`;
-        pending: [],            // { index, left }     gas shale about to go off          way: -1, 1 rolling
+        pending: [],            // { index, left, cause }  gas shale, or oil, about to go off    way: -1, 1 rolling
         steaming: [],           // { index, left }     water about to boil
         trembling: new Map(),   // fractured cells just shaken: index to ms left
         soakMs: 0,
@@ -220,7 +220,7 @@ function boil(hazards, world, ms, robot) {
         const dy = robot.y - (Math.floor(index / world.columns) + 0.5);
         if (Math.hypot(dx, dy) > reach || hurt(robot, world, damage, "steam")) continue;
         Object.assign(robot, {
-            vx: Math.sign(dx) * lift * 0.6, vy: -lift, standing: false, clinging: false, climbing: false,
+            vx: Math.sign(dx) * lift * 0.6, vy: -lift, standing: false, sliding: false, climbing: false,
             jumping: false, peak: robot.y
         });
     }
@@ -229,18 +229,19 @@ function boil(hazards, world, ms, robot) {
     if (hazards.boilMs < everyMs) return;
     hazards.boilMs %= everyMs;
     for (let index = world.columns; index < world.fluid.length - world.columns; index++) {
-        if (world.fluid[index] !== WATER || !world.revealed[index] || listed(hazards.steaming, index)) continue;
-        if ([-world.columns, world.columns, -1, 1].some(step => world.rock[index + step] === ROCK.hot)) {
-            hazards.steaming.push({ index, left: hissMs });
-        }
+        const fluid = world.fluid[index];
+        if (!isLiquid(fluid) || !world.revealed[index]) continue;
+        if (![-world.columns, world.columns, -1, 1].some(step => world.rock[index + step] === ROCK.hot)) continue;
+        if (fluid === OIL) ignite(hazards, index, config.chainDelayMs, "oil");
+        else if (!listed(hazards.steaming, index)) hazards.steaming.push({ index, left: hissMs });
     }
 }
 
-// Sets gas shale to go off in `delay` ms, or sooner if it already was.
-function ignite(hazards, index, delay) {
-    const shale = hazards.pending.find(entry => entry.index === index);
-    if (shale) shale.left = Math.min(shale.left, delay);
-    else hazards.pending.push({ index, left: delay });
+// Sets gas shale, or petroleum, to go off in `delay` ms, or sooner if it already was.
+function ignite(hazards, index, delay, cause = "gas") {
+    const waiting = hazards.pending.find(entry => entry.index === index);
+    if (waiting) waiting.left = Math.min(waiting.left, delay);
+    else hazards.pending.push(cause === "gas" ? { index, left: delay } : { index, left: delay, cause });
 }
 
 // Breaks a solid cell, other than with the drill.
@@ -257,8 +258,10 @@ function explodeDue(hazards, world, robot) {
     for (const [list, cause] of [[hazards.charges, "charge"], [hazards.pending, "gas"]]) {
         let due;
         while ((due = list.findIndex(timer => timer.left <= 0)) >= 0) {
-            const [{ index }] = list.splice(due, 1);
-            explode(hazards, world, robot, index, cause);
+            const [timer] = list.splice(due, 1);
+            // Petroleum may have flowed away meanwhile.
+            if (timer.cause === "oil" && world.fluid[timer.index] !== OIL) continue;
+            explode(hazards, world, robot, timer.index, timer.cause ?? cause);
         }
     }
 }
@@ -268,6 +271,21 @@ function explodeDue(hazards, world, robot) {
 function explode(hazards, world, robot, centre, cause) {
     const cells = around(world, centre);
     robot.events.push({ type: "exploded", index: centre, cells, cause });
+    // Petroleum in the blast goes with it: its own burns up at once, and lights what is just beyond.
+    for (const index of cells) {
+        if (world.fluid[index] !== OIL) continue;
+        if (cause !== "oil") {
+            ignite(hazards, index, config.chainDelayMs, "oil");
+            continue;
+        }
+        world.fluid[index] = 0;
+        robot.events.push({ type: "opened", index });
+    }
+    if (cause === "oil") {
+        for (const index of around(world, centre, 2)) {
+            if (world.fluid[index] === OIL) ignite(hazards, index, config.chainDelayMs, "oil");
+        }
+    }
     for (const index of cells) {
         if (!isSolid(world, index) || world.rock[index] === FLOOR || world.gem[index]) continue;
         if (world.rock[index] === ROCK.gas) {
@@ -382,13 +400,13 @@ function move(hazards, world, robot, members) {
 function step(world, robot, member, offset) {
     const from = member.index;
     const to = from + offset;
-    const water = world.fluid[to] === WATER;
+    const liquid = isLiquid(world.fluid[to]) ? world.fluid[to] : 0;
     for (const grid of [world.rock, world.gem, world.crack, world.hitsDone]) {
         grid[to] = grid[from];
         grid[from] = 0;
     }
-    if (water) {   // the water changes places with the rock
-        world.fluid[from] = WATER;
+    if (liquid) {   // the liquid changes places with the rock
+        world.fluid[from] = liquid;
         world.fluid[to] = 0;
     }
     robot.events.push({ type: "opened", index: from });

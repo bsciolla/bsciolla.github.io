@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<rect width="48" height="48" fill="#5a4a42"/>
+<polyline points="0,4 6,4 12,3.2 18,3.2 24,3.6 30,3.1 36,4.4 42,4.4 48,4" fill="none" stroke="#2f241f" stroke-width="1.4" stroke-linejoin="round" opacity="1"/>
+<polyline points="0,5.4 6,5.4 12,4.6 18,4.6 24,5 30,4.5 36,5.8 42,5.8 48,5.4" fill="none" stroke="#806c60" stroke-width="0.8" stroke-linejoin="round" opacity="1"/>
+<polygon points="10.1,7 19.5,6.6 17.5,8.8 11.1,9" fill="#6d5a50" opacity="0.9"/>
+<polygon points="9.8,7 19.7,6.6 17.7,8.8 10.8,9" fill="#4b3d36" opacity="0.9"/>
+<polyline points="0,12 6,11.6 12,12.9 18,12.5 24,11.2 30,12.9 36,12.9 42,11.9 48,12" fill="none" stroke="#2f241f" stroke-width="1.4" stroke-linejoin="round" opacity="1"/>
+<polyline points="0,13.4 6,13 12,14.3 18,13.9 24,12.6 30,14.3 36,14.3 42,13.3 48,13.4" fill="none" stroke="#806c60" stroke-width="0.8" stroke-linejoin="round" opacity="1"/>
+<polygon points="12.5,15 23.5,14.6 21.5,16.8 13.5,17" fill="#4b3d36" opacity="0.9"/>
+<polygon points="35.2,15 48.7,14.6 46.7,16.8 36.2,17" fill="#76655a" opacity="0.9"/>
+<polyline points="0,20 6,19.6 12,19.8 18,19.4 24,19.2 30,20.8 36,19.1 42,20.3 48,20" fill="none" stroke="#2f241f" stroke-width="1.4" stroke-linejoin="round" opacity="1"/>
+<polyline points="0,21.4 6,21 12,21.2 18,20.8 24,20.6 30,22.2 36,20.5 42,21.7 48,21.4" fill="none" stroke="#806c60" stroke-width="0.8" stroke-linejoin="round" opacity="1"/>
+<polygon points="25.7,23 37.8,22.6 35.8,24.8 26.7,25" fill="#6d5a50" opacity="0.9"/>
+<polygon points="33.7,23 43.4,22.6 41.4,24.8 34.7,25" fill="#6d5a50" opacity="0.9"/>
+<polyline points="0,28 6,28.1 12,28 18,27.8 24,28.7 30,28.5 36,27.8 42,27.7 48,28" fill="none" stroke="#2f241f" stroke-width="1.4" stroke-linejoin="round" opacity="1"/>
+<polyline points="0,29.4 6,29.5 12,29.4 18,29.2 24,30.1 30,29.9 36,29.2 42,29.1 48,29.4" fill="none" stroke="#806c60" stroke-width="0.8" stroke-linejoin="round" opacity="1"/>
+<polygon points="25.1,31 37.9,30.6 35.9,32.8 26.1,33" fill="#76655a" opacity="0.9"/>
+<polygon points="30.5,31 37.8,30.6 35.8,32.8 31.5,33" fill="#6d5a50" opacity="0.9"/>
+<polyline points="0,36 6,35.8 12,35.3 18,36 24,36.6 30,35.9 36,35.3 42,36.1 48,36" fill="none" stroke="#2f241f" stroke-width="1.4" stroke-linejoin="round" opacity="1"/>
+<polyline points="0,37.4 6,37.2 12,36.7 18,37.4 24,38 30,37.3 36,36.7 42,37.5 48,37.4" fill="none" stroke="#806c60" stroke-width="0.8" stroke-linejoin="round" opacity="1"/>
+<polygon points="12.5,39 23,38.6 21,40.8 13.5,41" fill="#76655a" opacity="0.9"/>
+<polygon points="23.2,39 35.9,38.6 33.9,40.8 24.2,41" fill="#4b3d36" opacity="0.9"/>
+<polyline points="0,44 6,44.1 12,43.2 18,43.5 24,45.1 30,43.8 36,43.5 42,44.5 48,44" fill="none" stroke="#2f241f" stroke-width="1.4" stroke-linejoin="round" opacity="1"/>
+<polyline points="0,45.4 6,45.5 12,44.6 18,44.9 24,46.5 30,45.2 36,44.9 42,45.9 48,45.4" fill="none" stroke="#806c60" stroke-width="0.8" stroke-linejoin="round" opacity="1"/>
+<polygon points="20.9,47 27.3,46.6 25.3,48.8 21.9,49" fill="#76655a" opacity="0.9"/>
+<polygon points="8,47 20.4,46.6 18.4,48.8 9,49" fill="#6d5a50" opacity="0.9"/>
+</svg>

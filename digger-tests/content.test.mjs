@@ -5,10 +5,11 @@ import { config } from "../digger/config.js";
 import { generateWorld } from "../digger/generate.js";
 import { EMPTY, ROCK, SAND, WATER, cellIndex, createWorld, isSolid } from "../digger/world.js";
 import { FINDS, placeFinds } from "../digger/finds.js";
-import { FOLK, createTalk, farewell, folkNear, giftWords, greet, settle, talking, talkKey } from "../digger/folk.js";
-import { LAYOUTS, enterPlace, stamp } from "../digger/layouts.js";
+import { FOLK, createTalk, farewell, folkNear, giftWords, greet, placeFolk, settle, talking, talkKey } from "../digger/folk.js";
+import { LAYOUTS, enterPlace, layPlaces, stamp } from "../digger/layouts.js";
 import { RANKS, drawBehind, drawFront, drawUnder, drillTints, lookOf, rankOf } from "../digger/look.js";
 import { createRobot, place, takeFind, update } from "../digger/robot.js";
+import { createRng } from "../digger/rng.js";
 import { loadGame, saveGame } from "../digger/save.js";
 
 const worlds = Array.from({ length: 30 }, (_, seed) => generateWorld(seed));
@@ -56,27 +57,51 @@ test("there are 50 people to meet, with something of each mood to say", () => {
     }
 });
 
-test("there are a dozen rooms, drawn square, with their spots on a floor", () => {
-    assert.equal(LAYOUTS.length, 12);
+test("there are many kinds of room, drawn square, with their spots on a floor", () => {
+    assert.equal(LAYOUTS.length, 22);
     assert.ok(unique(LAYOUTS.map(layout => layout.key)));
     for (const { key, plan, rows } of LAYOUTS) {
         assert.ok(plan.every(line => line.length === plan[0].length), key);
-        assert.ok(plan.every(line => /^[#.$*@BRLCFGHIOSWM]+$/.test(line)), key);
+        assert.ok(plan.every(line => /^[#.$*@BRLCFGHIOSWMP]+$/.test(line)), key);
         assert.ok(rows[0] < rows[1]);
         plan.forEach((line, y) => {
             [...line].forEach((mark, x) => {
-                if (mark === "*" || mark === "@") assert.ok(!".*@SWM".includes(plan[y + 1][x]), `${key} ${x},${y}`);
+                if (mark === "*" || mark === "@") assert.ok(!".*@SWMP".includes(plan[y + 1][x]), `${key} ${x},${y}`);
             });
         });
     }
 });
 
-test("every map has each curio, each person and each room once", () => {
+test("a map holds only a few curios and people, far apart, and no room at first", () => {
+    const screens = config.columns * config.rows / (config.viewWidth * config.viewHeight / config.cellSize ** 2);
+    const most = Math.floor(screens / config.generation.screensPerFind);
+    assert.equal(most, 17);
     for (const world of worlds) {
-        assert.deepEqual(held(world.find), everyId(FINDS), `curios of seed ${world.seed}`);
-        assert.deepEqual(held(world.folk), everyId(FOLK), `people of seed ${world.seed}`);
-        assert.deepEqual(world.places.map(one => one.key).sort(), LAYOUTS.map(one => one.key).sort());
+        for (const grid of [world.find, world.folk]) {
+            const rows = [];
+            grid.forEach((id, index) => { if (id) rows.push(Math.floor(index / world.columns)); });
+            assert.ok(rows.length >= 1 && rows.length <= most, `${rows.length} in seed ${world.seed}`);
+            assert.ok(unique(held(grid)));
+            rows.forEach((row, n) => assert.ok(!n || row - rows[n - 1] > config.viewHeight / config.cellSize,
+                `two on a screen, seed ${world.seed}`));
+        }
+        assert.deepEqual(world.places, []);
     }
+});
+
+test("which ones turn up is luck, and any of them can", () => {
+    const finds = new Set();
+    const folk = new Set();
+    for (let seed = 0; seed < 400; seed++) {
+        const world = corridor();
+        const random = createRng(seed);
+        placeFolk(world, random);
+        placeFinds(world, random);
+        for (const id of held(world.find)) finds.add(id);
+        for (const id of held(world.folk)) folk.add(id);
+    }
+    assert.equal(finds.size, FINDS.length);
+    assert.equal(folk.size, FOLK.length);
 });
 
 test("people stand on something in the open, and curios can be got at", () => {
@@ -95,8 +120,31 @@ test("people stand on something in the open, and curios can be got at", () => {
     }
 });
 
+test("rooms are laid as the robot goes down, to the density wanted, out of sight", () => {
+    const { cellsPerPlace, bandRows, fromRow, ahead } = config.places;
+    for (let seed = 0; seed < 4; seed++) {
+        const world = generateWorld(seed);
+        const curios = held(world.find).length;
+        const folk = held(world.folk).length;
+        world.revealed.fill(1, 0, 40 * world.columns);
+        const seen = world.rock.slice(0, 40 * world.columns);
+        const cells = layPlaces(world, ahead);
+        assert.deepEqual(world.rock.slice(0, 40 * world.columns), seen, "what was seen stays");
+        assert.ok(cells.every(index => !world.revealed[index]));
+        assert.ok(world.placedTo >= ahead && world.placedTo < ahead + bandRows);
+        layPlaces(world, world.rows);
+        const wanted = Math.floor((world.rows - fromRow) * world.columns / cellsPerPlace);
+        assert.ok(world.places.length >= wanted - 6 && world.places.length <= wanted, `${world.places.length} of ${wanted}`);
+        assert.equal(held(world.find).length, curios, "curios only move");
+        assert.equal(held(world.folk).length, folk);
+        const again = layPlaces(world, world.rows);
+        assert.equal(again.length, 0);
+    }
+});
+
 test("rooms keep clear of each other and draw what their plan says", () => {
     for (const world of worlds) {
+        layPlaces(world, world.rows);
         world.places.forEach((a, n) => {
             for (const b of world.places.slice(n + 1)) {
                 const apart = a.left > b.left + b.width || b.left > a.left + a.width
@@ -215,6 +263,7 @@ test("the robot's looks follow what is fitted to it and what it has done", () =>
     const robot = createRobot();
     const plain = lookOf(robot);
     assert.equal(plain.rank, 0);
+    assert.equal(rankOf({ ...robot, upgrades: { ...robot.upgrades, cargo: 1 } }), 1);   // the first upgrade shows
     for (const track of Object.keys(robot.upgrades)) {
         robot.upgrades[track] = 1;
         assert.notDeepEqual(lookOf(robot), plain, track);
@@ -225,8 +274,8 @@ test("the robot's looks follow what is fitted to it and what it has done", () =>
     assert.ok(lookOf(robot).drill < drillTints.length);
     robot.met = everyId(FOLK);
     robot.found = everyId(FINDS);
-    assert.equal(lookOf(robot).hat, 4);
-    assert.equal(lookOf(robot).flag, 4);
+    assert.equal(lookOf(robot).hat, 3);
+    assert.equal(lookOf(robot).flag, 3);
 });
 
 test("every look can be drawn", () => {
@@ -237,7 +286,7 @@ test("every look can be drawn", () => {
     for (let level = 0; level <= 5; level++) {
         const look = { rank: level, drill: level, wheels: level % 3, pack: level, plates: level, springs: level,
             pistons: level, claws: level, jets: level % 3, lamp: level % 3, shield: level % 3,
-            hat: level % 5, flag: level % 5 };
+            hat: level % 4, flag: level % 4 };
         for (const draw of [drawBehind, drawUnder, drawFront]) draw(pen, look);
     }
 });
@@ -249,6 +298,7 @@ test("curios, people and rooms survive a save", () => {
     robot.met = [3];
     const store = new Map();
     const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+    layPlaces(world, world.rows);
     world.places[0].seen = true;
     saveGame(storage, world, robot);
     const loaded = loadGame(storage);
@@ -269,6 +319,33 @@ test("curios, people and rooms survive a save", () => {
     store.set(key, JSON.stringify(data));
     const old = loadGame(storage);
     assert.ok(old);
-    assert.ok(held(old.world.find).length > 40 && held(old.world.folk).length > 40);
+    for (const grid of [old.world.find, old.world.folk]) assert.ok(held(grid).length >= 1 && held(grid).length <= 17);
     assert.deepEqual(old.robot.found, []);
+});
+
+test("a robot saved on a shallower map moves to a new one with all it owns", () => {
+    const world = generateWorld(5);
+    const robot = createRobot();
+    robot.money = 1234;
+    robot.upgrades.drill = 3;
+    robot.items.charge = 2;
+    robot.found = [1, 2];
+    const store = new Map();
+    const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+    saveGame(storage, world, robot);
+    const [key] = store.keys();
+    const data = JSON.parse(store.get(key));
+    for (const name of ["rock", "gem", "fluid", "hitsDone", "revealed", "built", "crack", "find", "folk"]) {
+        data[name] = btoa("\0".repeat(config.columns * 128));
+    }
+    Object.assign(data.robot, { row: 120, record: 126, zones: 4 });
+    store.set(key, JSON.stringify(data));
+
+    const loaded = loadGame(storage);
+    assert.equal(loaded.world, null);
+    assert.equal(loaded.robot.money, 1234);
+    assert.equal(loaded.robot.upgrades.drill, 3);
+    assert.equal(loaded.robot.items.charge, 2);
+    assert.deepEqual(loaded.robot.found, [1, 2]);
+    assert.deepEqual([loaded.robot.row, loaded.robot.record, loaded.robot.zones], [0, 0, 1]);
 });

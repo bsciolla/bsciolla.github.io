@@ -1,7 +1,7 @@
 // PixiJS comes from the page as the global PIXI. Nothing here touches it until createRenderer runs.
 import { config } from "./config.js";
 import { cellMs } from "./hazards.js";
-import { EMPTY, FLOOR, LADDER, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isGranular, damage, isInside, isSolid } from "./world.js";
+import { EMPTY, FLOOR, LADDER, OIL, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isGranular, damage, isInside, isSolid, liftNear } from "./world.js";
 import { isRevealed, isVisible } from "./fog.js";
 import { position, stats, touches } from "./robot.js";
 import { drawBehind, drawFront, drawUnder, drillTints, lookOf, RANKS } from "./look.js";
@@ -32,11 +32,11 @@ export function cameraOffset(focus, viewSize, worldSize) {
 // The remainder, never negative.
 const wrap = (value, count) => ((value % count) + count) % count;
 
-// Which of the three drawings a rock cell uses: scattered, but the same on every visit.
+// Which of a rock's drawings a cell uses: scattered, but the same on every visit.
 function variant(column, row) {
     let hash = Math.imul(column, 0x27d4eb2d) ^ Math.imul(row + 1, 0x165667b1);
     hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
-    return ((hash ^ (hash >>> 13)) >>> 0) % 3;
+    return (hash ^ (hash >>> 13)) >>> 0;
 }
 
 // digger/assets/{name}.svg as a texture at twice its size, or null so that a flat colour stands in.
@@ -52,9 +52,9 @@ async function loadDrawing(name, width = config.cellSize, height = config.cellSi
 
 async function loadArt() {
     const baseWidth = (config.baseLastColumn - config.baseFirstColumn + 1) * config.cellSize;
-    const variants = name => Promise.all([1, 2, 3].map(n => loadDrawing(`${name}-${n}`)));
+    const variants = (name, count = 3) => Promise.all(Array.from({ length: count }, (_, n) => loadDrawing(`${name}-${n + 1}`)));
     const [rocks, gems, cracks, body, drill, base, sand, water, charge] = await Promise.all([
-        Promise.all(config.rocks.map(rock => variants(`rock-${rock.key}`))),
+        Promise.all(config.rocks.map(rock => variants(`rock-${rock.key}`, rock.drawings))),
         Promise.all(config.gems.map(gem => loadDrawing(`gem-${gem.key}`))),
         variants("crack"),
         loadDrawing("robot-body"),
@@ -114,6 +114,34 @@ function clawMark(pen) {
             pen.stroke();
         }
     }
+}
+
+// Petroleum: near black, with the colours that swim on it.
+function oilMark(pen) {
+    pen.fillStyle = "#17100c";
+    pen.fillRect(0, 0, 48, 48);
+    for (const [color, y] of [["#6b3f8f", 9], ["#2f7d7a", 22], ["#a86b1d", 36]]) {
+        trace(pen, color, 2, [0, y], [12, y + 4], [24, y], [36, y - 4], [48, y]);
+    }
+    pen.fillStyle = "#d9c7a0";
+    for (const [x, y] of [[11, 17], [34, 30], [27, 43]]) disc(pen, x, y, 1.5);
+}
+
+// What can come down by itself: hazard chevrons along its foot, and a gap round it where it has
+// come away from its neighbours.
+// Fractured rock: clean breaks right across the block, pale on one lip so that they show on dark
+// and light alike. Three stages, more and wider as the stress grows.
+function fractureMark(stage) {
+    const breaks = [
+        [[0, 13], [11, 17], [17, 12], [29, 21], [36, 18], [48, 25]],
+        [[29, 21], [25, 30], [31, 36], [27, 48]],
+        [[17, 12], [20, 0]], [[25, 30], [13, 33], [8, 42], [0, 40]], [[36, 18], [40, 7], [48, 4]]
+    ];
+    const shown = breaks.slice(0, [2, 3, 5][stage]);
+    return pen => {
+        for (const points of shown) trace(pen, "#ffe9c2", 2 + stage * 0.5, ...points.map(([x, y]) => [x + 1.5, y + 1.5]));
+        for (const points of shown) trace(pen, "#120b06", 2.2 + stage * 0.7, ...points);
+    };
 }
 
 // A strip fading from dark to clear: the shadow that rock casts into a tunnel.
@@ -301,10 +329,33 @@ export async function createRenderer(parent, world) {
     const ladderArt = builtTexture(ladderMark);
     const plateauArt = builtTexture(plateauMark);
     const propArt = builtTexture(propMark);
+    const oilArt = builtTexture(oilMark);
+    const fractureArt = [0, 1, 2].map(stage => builtTexture(fractureMark(stage)));
+    const pads = new PIXI.Graphics();    // teleporter ends
+    const beams = new PIXI.Graphics();   // laser shots
+    let shots = [];
     parent.appendChild(app.canvas);
 
     // Back to front: the cells, the base, the shards of broken blocks, the robot, falling rubble, charges, the water over all
     // of those, then lights and flying bits.
+    // Lift stations: a platform with a post at each end, seen once the fog has let go of it.
+    const stations = config.lifts.map(row => {
+        const node = new PIXI.Graphics();
+        const width = (config.baseLastColumn - config.baseFirstColumn + 1) * size;
+        node.rect(0, size - 9, width, 9).fill(config.colors.base).stroke({ width: 2, color: config.colors.outline });
+        for (const x of [3, width - 9]) {
+            node.rect(x, 4, 6, size - 13).fill(config.colors.base);
+            node.circle(x + 3, 6, 5).fill(0xffe066);
+        }
+        node.position.set(config.baseFirstColumn * size, row * size);
+        node.visible = false;
+        return { node, index: cellIndex(world, config.baseFirstColumn + 1, row) };
+    });
+
+    // Beside the robot, towards the station at about its depth.
+    const pointer = new PIXI.Graphics().poly([16, 0, -6, -12, -1, 0, -6, 12]).fill(0xffe066)
+        .stroke({ width: 2, color: config.colors.outline });
+
     const scene = new PIXI.Container();
     const ground = new PIXI.Container();
     const base = new PIXI.Sprite();
@@ -322,7 +373,7 @@ export async function createRenderer(parent, world) {
     const sky = new PIXI.Sprite();
     paint(sky, null, config.colors.sky, worldWidth, skyRows * size);
     sky.position.set(0, -skyRows * size);
-    scene.addChild(sky, ground, base, things, debris, robotNode, rubble.layer, charges.layer, wading, lights.layer, effects);
+    scene.addChild(sky, ground, base, ...stations.map(station => station.node), pads, things, debris, robotNode, rubble.layer, charges.layer, wading, lights.layer, beams, effects, pointer);
     app.stage.addChild(scene);   // the top bar, added later, covers what scrolls up behind it
 
     // Over the view when the robot is hurt.
@@ -395,6 +446,7 @@ export async function createRenderer(parent, world) {
         });
         const fluid = new PIXI.Sprite();
         const crack = new PIXI.Sprite();
+        const split = new PIXI.Sprite();
         const ladder = new PIXI.Sprite(ladderArt);
         const plateau = new PIXI.Sprite(plateauArt);
         const prop = new PIXI.Sprite(propArt);
@@ -406,11 +458,11 @@ export async function createRenderer(parent, world) {
         const gem = new PIXI.Sprite();
         gem.anchor.set(0.5);
         gem.position.set(size / 2, size / 2);
-        root.addChild(block, ...shadows, prop, ladder, plateau, fluid, crack, shade, gem);   // the gem stays bright in the dark
+        root.addChild(block, ...shadows, prop, ladder, plateau, fluid, split, crack, shade, gem);   // the gem stays bright in the dark
         ground.addChild(root);
         const water = new PIXI.Sprite();
         wading.addChild(water);
-        cells.push({ seen: [], root, block, shadows, prop, ladder, plateau, fluid, crack, shade, gem, water });
+        cells.push({ seen: [], root, block, shadows, prop, ladder, plateau, fluid, split, crack, shade, gem, water });
     }
 
     // A gem at the given size; without its drawing, a small diamond of its colour.
@@ -423,7 +475,8 @@ export async function createRenderer(parent, world) {
     // The drawing of a rock. Rubble looks the same all the way down its column, so falling doesn't
     // change it.
     function rockArt(rock, column, row) {
-        return art.rocks[rock - 1][variant(column, [ROCK.rubble, ROCK.loose, ROCK.crumbly, ROCK.boulder].includes(rock) ? 0 : row)] ?? standIns[rock - 1];
+        const drawings = art.rocks[rock - 1];
+        return drawings[variant(column, [ROCK.rubble, ROCK.loose, ROCK.crumbly, ROCK.boulder].includes(rock) ? 0 : row) % drawings.length] ?? standIns[rock - 1];
     }
 
     const columnOf = index => index % world.columns;
@@ -471,7 +524,7 @@ export async function createRenderer(parent, world) {
         const seen = inside && isVisible(world, column, row);
 
         cell.root.visible = inside;
-        cell.water.visible = flow === WATER;
+        cell.water.visible = flow === WATER || flow === OIL;
         if (!inside) return;
 
         let x = column * size;
@@ -511,21 +564,25 @@ export async function createRenderer(parent, world) {
             paint(cell.fluid, rockArt(ROCK.clay, column, row), config.rocks[ROCK.clay - 1].color, size);
             cell.fluid.tint = art.rocks[ROCK.clay - 1][0] ? 0xece4e0 : cell.fluid.tint;   // barely paler than clay
         }
-        if (flow === WATER) {
-            paint(cell.fluid, art.water, config.colors.water, size);
-            paint(cell.water, art.water, config.colors.water, size);
+        if (flow === WATER || flow === OIL) {
+            const liquid = flow === OIL ? oilArt : art.water;
+            paint(cell.fluid, liquid, config.colors.water, size);
+            paint(cell.water, liquid, config.colors.water, size);
             cell.water.position.set(column * size, row * size);
             cell.water.alpha = seen ? frontWaterAlpha : frontWaterAlpha / 2;
         }
 
         const wear = rock === EMPTY ? 0 : damage(world, index);
+        const cracks = art.cracks[crackAt.filter(threshold => wear >= threshold).length];
+        cell.crack.visible = wear > 0 && cracks !== null;
+        if (cell.crack.visible) paint(cell.crack, cracks, 0xffffff, size);
+
         // A fracture shows before the drill has touched it, and widens as its stress grows.
         const stress = rock === EMPTY || rock === FLOOR ? 0 : world.crack[index];
-        const stage = Math.max(crackAt.filter(threshold => wear >= threshold).length,
-            stress ? Math.floor((stress - 1) * 3 / config.tremor.breaks) : 0);
-        const cracks = art.cracks[stage];
-        cell.crack.visible = (wear > 0 || stress > 0) && cracks !== null;
-        if (cell.crack.visible) paint(cell.crack, cracks, 0xffffff, size);
+        cell.split.visible = stress > 0;
+        if (stress) {
+            paint(cell.split, fractureArt[Math.floor((stress - 1) * 3 / config.tremor.breaks)], 0xffffff, size);
+        }
 
         // One black sheet does both: a slight darkening of worn rock (more if there are no cracks
         // to show it) and the dimming of what is out of sight.
@@ -863,6 +920,12 @@ export async function createRenderer(parent, world) {
             block.rotation = way ? way * moved * Math.PI / 2 : 0;
             block.position.set(x, y);
             if (!isVisible(world, column, row)) block.tint = dimTint;
+            if (world.crack[index]) {
+                const over = rubble.take();
+                paint(over, fractureArt[2], 0xffffff, size);
+                over.rotation = 0;
+                over.position.set(x, y);
+            }
             if (world.gem[index]) {
                 const gem = rubble.take();
                 paintGem(gem, world.gem[index], size);
@@ -897,6 +960,37 @@ export async function createRenderer(parent, world) {
         rubble.finish();
         charges.finish();
         lights.finish();
+    }
+
+    // A ring for each teleporter end, a colour to each pair; one still waiting for its other end is
+    // drawn thin.
+    const padColors = [0x4fd1ff, 0xff7ad9, 0x8cff66, 0xffd25a];
+    function drawPads() {
+        pads.clear();
+        world.portals.forEach(({ a, b }, n) => {
+            for (const index of b === null ? [a] : [a, b]) {
+                if (!isKnown(index)) continue;
+                const { x, y } = cellCentre(index);
+                const color = padColors[n % padColors.length];
+                const pulse = 1 + Math.sin(time * 0.006 + n) * 0.08;
+                for (const [wide, thick] of [[0.46, b === null ? 1.5 : 4], [0.26, 2]]) {
+                    pads.ellipse(x, y + size * 0.1, size * wide * pulse, size * wide * 0.75 * pulse)
+                        .stroke({ width: thick, color });
+                }
+            }
+        });
+    }
+
+    const beamMs = 220;
+    function drawBeams(ms) {
+        beams.clear();
+        shots = shots.filter(shot => (shot.age += ms) < beamMs);
+        for (const { from, to, age } of shots) {
+            const fade = 1 - age / beamMs;
+            for (const [width, color] of [[9, 0xff2a2a], [3, 0xffffff]]) {
+                beams.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width: width * fade, color, alpha: fade });
+            }
+        }
     }
 
     // What the jetpack throws out.
@@ -1009,8 +1103,21 @@ export async function createRenderer(parent, world) {
 
         // Clamps show on each side that has a wall to hold.
         grips.forEach((grip, n) => {
-            grip.visible = robot.clinging && touches(robot, world, n ? 1 : -1);
+            grip.visible = robot.sliding && touches(robot, world, n ? 1 : -1);
         });
+    }
+
+    // Stations show once explored; the arrow finds them before that.
+    function drawLifts(robot, x, y) {
+        for (const { node, index } of stations) node.visible = isKnown(index);
+        const row = liftNear(robot.column, robot.row);
+        pointer.visible = row !== null;
+        if (row === null) return;
+        const middle = (config.baseFirstColumn + config.baseLastColumn + 1) / 2 * size;
+        const angle = Math.atan2((row + 0.5) * size - y, middle - x);
+        const reach = size * 1.6 + Math.sin(time * 0.006) * 3;
+        pointer.position.set(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+        pointer.rotation = angle;
     }
 
     function drawVeil(ms) {
@@ -1062,8 +1169,11 @@ export async function createRenderer(parent, world) {
                 refreshCell(cell, firstColumn + right, firstRow + down);
             });
 
+            drawPads();
+            drawBeams(ms);
             drawThings(firstColumn, firstRow);
             drawRobot(robot, x, y, ms);
+            drawLifts(robot, x, y);
             drawHazards(hazards, ms);
             animate(ms);
             drawShards(ms);
@@ -1080,6 +1190,13 @@ export async function createRenderer(parent, world) {
                 for (let i = 0; i < 14; i++) chip(x, y, i % 2 ? 0xffd25a : 0xffffff, 0.16, 3 + Math.random() * 4);
             }
             else if (event.type === "spent") giveOut(event.tool);
+            else if (event.type === "laser") {
+                shots.push({ from: { x: event.x * size, y: event.y * size }, to: cellCentre(event.index), age: 0 });
+                shake(3);
+            }
+            else if (event.type === "teleport") {
+                for (const index of [event.from, event.index]) puff(index, 10, 12);
+            }
             else if (event.type === "exploded") blast(event);
             else if (event.type === "steam" && isKnown(event.index)) puff(event.index, 16, 16);
             else if (event.type === "slam" && isKnown(event.index)) {

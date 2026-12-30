@@ -109,7 +109,7 @@ test("random play breaks none of the rules", () => {
             }
             if (random() < 0.08) press(robot, pick(["up", "down", "down", "left", "right"]));
             if (random() < 0.05) release(robot, pick(["up", "down", "left", "right"]));
-            if (random() < 0.02) robot.grip = !robot.grip;
+            
             if (random() < 0.03) pressJump(robot);
             if (random() < 0.05) releaseJump(robot);
             if (random() < 0.004) placeCharge(robot, world);

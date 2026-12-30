@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+<linearGradient id="rock-basalt-5-g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4e556e"/><stop offset="1" stop-color="#373d53"/></linearGradient>
+<linearGradient id="rock-basalt-5-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#535a72"/><stop offset="1" stop-color="#3b4156"/></linearGradient>
+<linearGradient id="rock-basalt-5-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d4257"/><stop offset="1" stop-color="#282c3e"/></linearGradient>
+<linearGradient id="rock-basalt-5-g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#464b63"/><stop offset="1" stop-color="#303449"/></linearGradient>
+<linearGradient id="rock-basalt-5-g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#40465b"/><stop offset="1" stop-color="#2b3042"/></linearGradient>
+<linearGradient id="rock-basalt-5-g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5069"/><stop offset="1" stop-color="#33394e"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="48" height="48" fill="#1f2336"/>
+<polygon points="13,31.8 21.4,40.3 21.9,41.9 21.9,42.2 12.6,46.9 10.5,35.1" fill="url(#rock-basalt-5-g0)"/>
+<polygon points="13,31.8 21.4,40.3 20.7,40.2 13.6,33.1" fill="#737da0" opacity="0.34"/>
+<polygon points="12.6,46.9 10.5,35.1 11.5,35.9 13.3,45.8" fill="#737da0" opacity="0.34"/>
+<polygon points="10.5,35.1 13,31.8 13.6,33.1 11.5,35.9" fill="#737da0" opacity="0.34"/>
+<polygon points="27.3,7 36.9,2.1 39,7.4 38.1,17.9 27.7,20 26.2,16 26.9,7.7" fill="url(#rock-basalt-5-g1)"/>
+<polygon points="27.3,7 36.9,2.1 36.1,3.5 28,7.7" fill="#737da0" opacity="0.34"/>
+<polygon points="36.9,2.1 39,7.4 37.9,8 36.1,3.5" fill="#737da0" opacity="0.34"/>
+<polygon points="26.2,16 26.9,7.7 27.7,8.3 27.1,15.2" fill="#737da0" opacity="0.34"/>
+<polygon points="19.7,20.4 29.8,18.4 30.5,20 31.8,26 28.5,31.5 20.4,28.8 19.3,25.2" fill="url(#rock-basalt-5-g1)"/>
+<polygon points="19.7,20.4 29.8,18.4 29.2,19.3 20.7,21" fill="#737da0" opacity="0.34"/>
+<polygon points="20.4,28.8 19.3,25.2 20.3,25.1 21.2,28.1" fill="#737da0" opacity="0.34"/>
+<polygon points="19.3,25.2 19.7,20.4 20.7,21 20.3,25.1" fill="#737da0" opacity="0.34"/>
+<polygon points="9.2,38.9 0.8,30.3 1.3,24 9.1,26.8" fill="url(#rock-basalt-5-g2)"/>
+<polygon points="45.4,8.2 45.9,1.9 46.5,2.8 46.1,8.1" fill="#737da0" opacity="0.34"/>
+<polygon points="1.7,1.8 9.5,4.6 8.9,5.1 2.3,2.7" fill="#737da0" opacity="0.34"/>
+<polygon points="34.3,41.6 32.1,36.6 32.2,36.3 41.8,27.3 43.1,29.2 44.4,41.8 44,42.5" fill="url(#rock-basalt-5-g3)"/>
+<polygon points="34.3,41.6 32.1,36.6 33.2,36.6 35,40.8" fill="#737da0" opacity="0.34"/>
+<polygon points="32.2,36.3 41.8,27.3 41.3,28.8 33.2,36.3" fill="#737da0" opacity="0.34"/>
+<polygon points="41.8,27.3 43.1,29.2 42.4,30.4 41.3,28.8" fill="#737da0" opacity="0.34"/>
+<polygon points="5.5,28.4 5.1,26.5 5.7,14.5 8.9,8.6 14.9,12.5 15.1,19.3" fill="url(#rock-basalt-5-g4)"/>
+<polygon points="5.1,26.5 5.7,14.5 6.2,15.1 5.8,25.2" fill="#737da0" opacity="0.34"/>
+<polygon points="0.4,11.2 3.6,5.3 3.7,6.9 0.9,11.8" fill="#737da0" opacity="0.34"/>
+<polygon points="1.8,16.9 7.8,20.8 6.9,21.7 1.9,18.5" fill="#737da0" opacity="0.34"/>
+<polygon points="25.9,47.1 24.5,34.4 35.5,34.5 34.9,42.4 34.5,43.5" fill="url(#rock-basalt-5-g0)"/>
+<polygon points="25.9,47.1 24.5,34.4 25.5,35.4 26.7,46.1" fill="#737da0" opacity="0.34"/>
+<polygon points="24.5,34.4 35.5,34.5 34.8,35.4 25.5,35.4" fill="#737da0" opacity="0.34"/>
+<polygon points="26.9,12.2 27.2,17.8 26.8,18.9 15.9,18.8 14.6,17.1 14.1,10.4 18,6.4" fill="url(#rock-basalt-5-g0)"/>
+<polygon points="15.9,18.8 14.6,17.1 15.6,16.7 16.7,18.1" fill="#737da0" opacity="0.34"/>
+<polygon points="14.6,17.1 14.1,10.4 15.1,11.1 15.6,16.7" fill="#737da0" opacity="0.34"/>
+<polygon points="14.1,10.4 18,6.4 18.4,7.7 15.1,11.1" fill="#737da0" opacity="0.34"/>
+<polygon points="18,6.4 26.9,12.2 25.9,12.6 18.4,7.7" fill="#737da0" opacity="0.34"/>
+<polygon points="44,8.9 46.3,20.7 45.9,21.4 34.9,16.6 35.1,8.6 35.4,7.5" fill="url(#rock-basalt-5-g5)"/>
+<polygon points="34.9,16.6 35.1,8.6 35.9,9.4 35.8,16.2" fill="#737da0" opacity="0.34"/>
+<polygon points="35.4,7.5 44,8.9 43.4,9.7 36.2,8.5" fill="#737da0" opacity="0.34"/>
+<polygon points="30.9,37.8 30.3,46.2 21.1,46.8 20.7,46.2 19.3,34.3 19.8,33.1" fill="url(#rock-basalt-5-g4)"/>
+<polygon points="20.7,46.2 19.3,34.3 20,35.4 21.2,45.3" fill="#737da0" opacity="0.34"/>
+<polygon points="19.8,33.1 30.9,37.8 29.7,38.2 20.4,34.3" fill="#737da0" opacity="0.34"/>
+<polygon points="11.8,32.4 13.2,36.2 12.8,40.8 2.1,46.7 2.7,33.1" fill="url(#rock-basalt-5-g1)"/>
+<polygon points="2.1,46.7 2.7,33.1 3.7,33.8 3.1,45.2" fill="#737da0" opacity="0.34"/>
+<polygon points="2.7,33.1 11.8,32.4 11.3,33.3 3.7,33.8" fill="#737da0" opacity="0.34"/>
+<polygon points="18.9,18.4 19.9,22.2 19,28.4 16.6,31.6 8,30.4 7.9,24.8 8.3,24" fill="url(#rock-basalt-5-g4)"/>
+<polygon points="18.9,18.4 19.9,22.2 19,22.8 18.1,19.6" fill="#737da0" opacity="0.34"/>
+<polygon points="26.4,33.9 26.3,28.3 27.3,28.5 27.4,33.2" fill="#737da0" opacity="0.34"/>
+<polygon points="10.3,7.2 20.9,1.6 20.1,2.8 11.2,7.5" fill="#737da0" opacity="0.34"/>
+<polygon points="23.5,10.6 24.4,0.4 34.2,1 34.8,8.8 24.2,12.2" fill="url(#rock-basalt-5-g4)"/>
+<polygon points="23.5,10.6 24.4,0.4 25,1.4 24.2,10" fill="#737da0" opacity="0.34"/>
+<polygon points="24.4,0.4 34.2,1 33.2,1.9 25,1.4" fill="#737da0" opacity="0.34"/>
+<polygon points="38.1,46.9 37.3,44.4 36.6,37.1 36.9,36.5 45.6,32.8 46.9,45" fill="url(#rock-basalt-5-g3)"/>
+<polygon points="37.3,44.4 36.6,37.1 37.1,37.7 37.7,43.8" fill="#737da0" opacity="0.34"/>
+<polygon points="36.9,36.5 45.6,32.8 44.7,34 37.4,37.2" fill="#737da0" opacity="0.34"/>
+<polygon points="4.2,13.8 2.8,7.7 13.6,4.3 14.4,6.7 13.7,13.4 10,17.5" fill="url(#rock-basalt-5-g1)"/>
+<polygon points="4.2,13.8 2.8,7.7 3.9,8.2 5.1,13.3" fill="#737da0" opacity="0.34"/>
+<polygon points="2.8,7.7 13.6,4.3 13,5.3 3.9,8.2" fill="#737da0" opacity="0.34"/>
+<polygon points="13.6,4.3 14.4,6.7 13.7,7.3 13,5.3" fill="#737da0" opacity="0.34"/>
+<polygon points="40.6,34.3 31.7,28.4 32.2,21.5 40.9,19.5 41.3,20.1 40.9,33.3" fill="url(#rock-basalt-5-g1)"/>
+<polygon points="31.7,28.4 32.2,21.5 33.1,22.3 32.7,28.1" fill="#737da0" opacity="0.34"/>
+<polygon points="32.2,21.5 40.9,19.5 40.4,20.5 33.1,22.3" fill="#737da0" opacity="0.34"/>
+<polygon points="13,17.1 20.8,19.3 25.7,27.4 33.8,30.7 34.2,29.3 26.3,26.6 21.2,18.7 13,16.9" fill="#161928"/>
+<polygon points="14,18.5 20.9,20.6 25.8,28.7 33.9,31.1 34.1,30.5 26.2,28.3 21.1,20.4 14,18.3" fill="#7a84a6" opacity="0.45"/>
+</svg>

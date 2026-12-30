@@ -1,53 +1,56 @@
 // Makes the map of a seed. All randomness comes from world.random, so the same seed gives the same map.
 import { config } from "./config.js";
-import { EMPTY, ROCK, SAND, SLUMP, WATER, cellIndex, createWorld, isInside } from "./world.js";
+import { EMPTY, OIL, PLAIN as plain, ROCK, SAND, SLUMP, WATER, cellIndex, createWorld, isInside } from "./world.js";
+import { digMines, digStation } from "./mines.js";
 import { createFluids, stepFluids, wakeAll } from "./fluids.js";
-import { placeLayouts } from "./layouts.js";
 import { placeFinds } from "./finds.js";
 import { placeFolk } from "./folk.js";
 
 const waveSpacing = 10;     // columns between the random heights a layer border passes through
 const maxDrop = config.upgrades.shocks[0];   // the deepest open drop above deepDropFromRow
-const plain = new Set([ROCK.soil, ROCK.clay, ROCK.sandstone, ROCK.granite, ROCK.basalt,
-    ROCK.packed, ROCK.limestone, ROCK.slate]);
 const firstCaveSize = [20, 30];
 const poolShare = 0.3;      // chambers that get water
 const pileShare = 0.15;     // chambers that get sand
-const rubbleCeilings = 22;  // patches of rubble in cave ceilings,
-const rubblePockets = 8;    // and over pockets
-const icePatches = 14;
+const rubbleCeilings = 44;  // patches of rubble in cave ceilings,
+const rubblePockets = 16;    // and over pockets
+const icePatches = 28;
 const quietReach = 5;       // no other hazard this close to the first example of each
 
+// The rows above the deep mines, which are made their own way.
+const upperRows = config.mines[0].fromRow + 1;
+
 export function generateWorld(seed) {
-    const world = createWorld(seed);
-    const plan = { chambers: [], shafts: [], pockets: [], slumps: [], vaults: [] };   // what gets dug
+    const full = createWorld(seed);
+    const world = { ...full, rows: upperRows };   // the same grids, seen only down to there
+    const plan = { chambers: [], shafts: [], pockets: [], slumps: [], vaults: [], stations: [] };   // what gets dug
     const keep = baseGround(world);   // 1 in the cells that caves, pockets and hazards leave alone
     layLayers(world);
     layLenses(world);
     layGranite(world);
     buildVaults(world, plan, keep);
-    const scripted = placeLayouts(world, world.random, keep);   // early, so that caves go round them
-    plan.scripted = scripted.cells;
+    for (const row of config.lifts) if (row < upperRows) digStation(world, plan, keep, row);
     digChambers(world, plan, keep);
     digShafts(world, plan, keep);
     fillCaves(world, plan);
     digPockets(world, plan, keep);
     pourClay(world, plan, keep);
-    plan.slumps.push(scripted.slump);
     layHazards(world, plan, keep);
     layBoulders(world, keep);
     layFractures(world, keep);
+    digOil(world, plan, keep);
     // Gems last, so that they only land in rock that stays.
-    scatterGems(world, plan, fillVaults(world, plan).map((used, i) => used + scripted.gems[i]));
+    scatterGems(world, plan, fillVaults(world, plan), gem => gem.fromRow < upperRows);
+    digMines(full, plan, keep);
+    scatterGems(full, plan, config.gems.map(() => 0), gem => gem.fromRow >= upperRows);
     const free = index => !keep[index];
-    plan.niches = placeFolk(world, world.random, scripted.folk, free);
-    placeFinds(world, world.random, scripted.finds, free);
-    world.layout = plan;   // for the tests; the game doesn't use it, and it isn't saved
-    return world;
+    plan.niches = placeFolk(full, full.random, [], free);
+    placeFinds(full, full.random, [], free);
+    full.layout = plan;   // for the tests; the game doesn't use it, and it isn't saved
+    return full;
 }
 
 // A whole number from `low` to `high`, both included.
-function between(world, low, high) {
+export function between(world, low, high) {
     return low + Math.floor(world.random() * (high - low + 1));
 }
 
@@ -77,7 +80,7 @@ function rowOf(world, index) {
 }
 
 // The neighbours of a cell that are on the map: 4 of them, or 8 with the diagonals.
-function around(world, index, diagonals = false) {
+export function around(world, index, diagonals = false) {
     const column = columnOf(world, index);
     const row = rowOf(world, index);
     const cells = [];
@@ -91,7 +94,7 @@ function around(world, index, diagonals = false) {
 }
 
 // Sets `mask` in the rectangle and `margin` cells around it.
-function cover(world, mask, left, top, right, bottom, margin) {
+export function cover(world, mask, left, top, right, bottom, margin) {
     for (let row = top - margin; row <= bottom + margin; row++) {
         for (let column = left - margin; column <= right + margin; column++) {
             if (isInside(world, column, row)) mask[cellIndex(world, column, row)] = 1;
@@ -109,7 +112,7 @@ function baseGround(world) {
 
 // Up to `size` connected cells, grown at random from `start` through cells that `fits` accepts.
 // None if `start` itself doesn't fit.
-function growBlob(world, start, size, fits, diagonals = false) {
+export function growBlob(world, start, size, fits, diagonals = false) {
     if (!fits(start)) return [];
     const cells = [start];
     while (cells.length < size) {
@@ -136,7 +139,7 @@ function wavyLine(world) {
 // Each layer below the soil covers everything from its wavy top down to the floor, over the one before.
 function layLayers(world) {
     config.rocks.forEach((rock, i) => {
-        if (!(rock.fromRow > 1)) return;   // soil is there already; the other rocks have no rows
+        if (rock.deep || !(rock.fromRow > 1)) return;   // soil is there already; some have no rows
         const wave = wavyLine(world);
         for (let column = 0; column < world.columns; column++) {
             for (let row = rock.fromRow + wave[column]; row < world.rows - 1; row++) {
@@ -227,7 +230,7 @@ function noiseField(world, spacing = 3) {
     const down = Math.ceil(world.rows / spacing) + 1;
     const lattice = Array.from({ length: across * down }, () => world.random());
     const ease = t => t * t * (3 - 2 * t);
-    return Float64Array.from({ length: world.rock.length }, (_, index) => {
+    return Float64Array.from({ length: world.columns * world.rows }, (_, index) => {
         const x = columnOf(world, index) / spacing;
         const y = rowOf(world, index) / spacing;
         const i = Math.floor(x);
@@ -292,10 +295,10 @@ function digChambers(world, plan, keep) {
             [smallest, firstCaveSize[1] + 8]);
     }
 
-    for (let tries = 0; plan.chambers.length < count && tries < 3000; tries++) {
+    for (let tries = 0; plan.chambers.length < count && tries < 6000; tries++) {
         // Each chamber aims for its own slice of the depth, then anywhere if that is full.
         const slice = (lowest - highest) / (count - 1);
-        const aim = tries < 2000
+        const aim = tries < 4000
             ? highest + Math.floor((plan.chambers.length - 1 + world.random()) * slice)
             : between(world, highest, lowest);
         const tall = aim - 5 < deepDropFromRow ? between(world, 4, maxDrop) : between(world, 5, 10);
@@ -307,7 +310,7 @@ function digChambers(world, plan, keep) {
         dig(between(world, 3, world.columns - 4), Math.floor((top + bottom) / 2), size, top, bottom,
             [highest, lowest], () => true, [smallest, largest]);
         // A run of failures means the map is full: nothing is lost if this falls a few short.
-        if (plan.chambers.length >= fewest && tries >= 2500) break;
+        if (plan.chambers.length >= fewest && tries >= 5000) break;
     }
 }
 
@@ -503,7 +506,7 @@ function fillCaves(world, plan) {
 }
 
 // Runs the fluids of the game until nothing moves. Any that never stops is taken out.
-function settle(world) {
+export function settle(world) {
     for (;;) {
         const fluids = createFluids();
         wakeAll(fluids, world);
@@ -536,6 +539,30 @@ function digPockets(world, plan, keep) {
             world.fluid[index] = kind;
         }
         plan.pockets.push(cells);
+    }
+}
+
+// Petroleum, in pockets like the others: closed in by rock, with no hot rock touching them.
+function digOil(world, plan, keep) {
+    const { oilPockets, oilFromRow, pocketSize: [smallest, largest] } = config.generation;
+    const bottom = world.rows - 2;
+    const fits = index => {
+        const column = columnOf(world, index);
+        const row = rowOf(world, index);
+        return column > 0 && column < world.columns - 1 && row >= oilFromRow && row <= bottom && !keep[index]
+            && plain.has(world.rock[index]) && around(world, index, true)
+                .every(other => world.rock[other] !== EMPTY && world.rock[other] !== ROCK.hot);
+    };
+    plan.oil = [];
+    for (let tries = 0; plan.oil.length < oilPockets && tries < 20000; tries++) {
+        const cells = growBlob(world, randomCell(world, oilFromRow, bottom), between(world, smallest, largest), fits);
+        if (cells.length < smallest) continue;
+        for (const index of cells) {
+            world.rock[index] = EMPTY;
+            world.fluid[index] = OIL;
+            world.crack[index] = 0;
+        }
+        plan.oil.push(cells);
     }
 }
 
@@ -744,16 +771,17 @@ function fillVaults(world, plan) {
 
 // With the vaults' share, exactly config.gems[i].count of each kind, in plain rock, in clusters that
 // don't share a side with their own kind. Rock beside cave air gets caveGemBias times as many.
-function scatterGems(world, plan, inVaults) {
+function scatterGems(world, plan, inVaults, wanted) {
     const { gemCluster, veinCluster, caveGemBias } = config.generation;
     const vaultCells = new Uint8Array(world.rock.length);
     for (const { left, top, right, bottom } of plan.vaults) cover(world, vaultCells, left, top, right, bottom, 0);
-    for (const index of plan.scripted) vaultCells[index] = 1;   // the rooms have their gems drawn in
     const caveAir = index => rowOf(world, index) > 0 && world.rock[index] === EMPTY && !world.fluid[index]
         && !vaultCells[index];
     const beside = Uint8Array.from(world.rock, (_, index) => around(world, index).some(caveAir) ? 1 : 0);
 
-    config.gems.forEach(({ count, fromRow, toRow, mineral }, i) => {
+    config.gems.forEach((gem, i) => {
+        if (!wanted(gem)) return;
+        const { count, fromRow, toRow, mineral } = gem;
         const id = i + 1;
         const [smallest, largest] = mineral ? veinCluster : gemCluster;
         const apart = index => !world.gem[index] && around(world, index).every(other => world.gem[other] !== id);

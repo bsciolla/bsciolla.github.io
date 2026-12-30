@@ -9,7 +9,7 @@ test("a held key runs at a cell per moveMs, and letting go stops soon", () => {
     const world = createWorld();
     const robot = createRobot();
     press(robot, "right");
-    update(robot, world, 200);
+    update(robot, world, config.physics.accelMs + 50);
     const from = robot.x;
     update(robot, world, config.upgrades.motors[0] * 3);
     assert.ok(Math.abs(robot.x - from - 3) < 0.01);
@@ -17,7 +17,7 @@ test("a held key runs at a cell per moveMs, and letting go stops soon", () => {
     release(robot, "right");
     const stop = robot.x;
     update(robot, world, 1000);
-    assert.ok(robot.x > stop && robot.x < stop + 0.5);
+    assert.ok(robot.x > stop && robot.x < stop + 0.8);
 });
 
 test("the robot stays inside the map", () => {
