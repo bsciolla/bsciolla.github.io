@@ -1,10 +1,11 @@
 // Makes the map of a seed. All randomness comes from world.random, so the same seed gives the same map.
 import { config } from "./config.js";
-import { EMPTY, OIL, PLAIN as plain, ROCK, SAND, SLUMP, WATER, cellIndex, createWorld, isInside } from "./world.js";
-import { digMines, digStation } from "./mines.js";
+import { EMPTY, OIL, PLAIN as plain, ROCK, SAND, SLUMP, WATER, cellIndex, createWorld, isInside, ramp } from "./world.js";
+import { cave, digMines, digStation } from "./mines.js";
 import { createFluids, stepFluids, wakeAll } from "./fluids.js";
 import { placeFinds } from "./finds.js";
 import { placeFolk } from "./folk.js";
+import { carveVoids } from "./voids.js";
 
 const waveSpacing = 10;     // columns between the random heights a layer border passes through
 const maxDrop = config.upgrades.shocks[0];   // the deepest open drop above deepDropFromRow
@@ -22,7 +23,7 @@ const upperRows = config.mines[0].fromRow + 1;
 export function generateWorld(seed) {
     const full = createWorld(seed);
     const world = { ...full, rows: upperRows };   // the same grids, seen only down to there
-    const plan = { chambers: [], shafts: [], pockets: [], slumps: [], vaults: [], stations: [] };   // what gets dug
+    const plan = { chambers: [], shafts: [], pockets: [], slumps: [], vaults: [], stations: [], caverns: [] };   // what gets dug
     const keep = baseGround(world);   // 1 in the cells that caves, pockets and hazards leave alone
     layLayers(world);
     layLenses(world);
@@ -32,8 +33,10 @@ export function generateWorld(seed) {
     digChambers(world, plan, keep);
     digShafts(world, plan, keep);
     fillCaves(world, plan);
+    digCaverns(world, plan, keep);
     digPockets(world, plan, keep);
     pourClay(world, plan, keep);
+    digVoids(world, plan, keep);
     layHazards(world, plan, keep);
     layBoulders(world, keep);
     layFractures(world, keep);
@@ -151,7 +154,7 @@ function layLayers(world) {
 
 // Flat ellipses, wholly within the rows of their kind.
 function layLenses(world) {
-    for (const { rock, count, rows: [top, bottom], halfWidth, halfHeight } of config.generation.lenses) {
+    for (const { rock, count, rows: [top, bottom], halfWidth, halfHeight } of [...config.generation.lenses, ...config.generation.mix]) {
         for (let n = 0; n < count; n++) {
             const across = between(world, ...halfWidth);
             const down = between(world, ...halfHeight);
@@ -297,16 +300,19 @@ function digChambers(world, plan, keep) {
 
     for (let tries = 0; plan.chambers.length < count && tries < 6000; tries++) {
         // Each chamber aims for its own slice of the depth, then anywhere if that is full.
-        const slice = (lowest - highest) / (count - 1);
         const aim = tries < 4000
-            ? highest + Math.floor((plan.chambers.length - 1 + world.random()) * slice)
+            // Fewer of them near the top.
+            ? highest + Math.floor(((plan.chambers.length - 1 + world.random()) / (count - 1)) ** 0.7 * (lowest - highest))
             : between(world, highest, lowest);
         const tall = aim - 5 < deepDropFromRow ? between(world, 4, maxDrop) : between(world, 5, 10);
         const top = Math.max(highest, aim - Math.floor(tall / 2));
         // The ceiling may move up 2 rows, so a chamber that close to the deep rows stays low too.
         const low = top - 2 < deepDropFromRow ? Math.min(tall, maxDrop) : tall;
         const bottom = Math.min(lowest, top + low - 1);
-        const size = smallest + 4 + Math.floor(world.random() ** 2.2 * (largest - smallest - 14));
+        const drawn = smallest + 4 + Math.floor(world.random() ** 2.2 * (largest - smallest - 14));
+        const { calmAbove, calmSize, rampRows } = config.generation;
+        const grown = Math.min(1, Math.max(0, (aim - calmAbove) / rampRows));
+        const size = Math.min(drawn, Math.round(calmSize + (largest - calmSize) * grown));
         dig(between(world, 3, world.columns - 4), Math.floor((top + bottom) / 2), size, top, bottom,
             [highest, lowest], () => true, [smallest, largest]);
         // A run of failures means the map is full: nothing is lost if this falls a few short.
@@ -485,6 +491,35 @@ function dropsAreSafe(world, column) {
     return true;
 }
 
+// More caves, dry ones, in the zones that ask for them.
+function digCaverns(world, plan, keep) {
+    for (const { rows: [from, to], caves = 0, caveSize } of config.generation.lower) {
+        for (let n = 0; n < caves; n++) {
+            const cells = cave(world, caveSize, from, to).cells.filter(index => !keep[index]);
+            for (const index of cells) world.rock[index] = EMPTY;
+            plan.caverns.push(cells);
+        }
+    }
+}
+
+// Voids of other shapes. Above the deep rows, ledges are left so that no drop gets too long.
+function digVoids(world, plan, keep) {
+    const rock = world.rock.slice();
+    const spare = keep.slice();   // pockets, and clay about to pour, stay shut in
+    for (const index of [...plan.pockets.flat(), ...plan.slumps.flat()]) {
+        for (const near of [index, ...around(world, index, true)]) spare[near] = 1;
+    }
+    const opened = config.generation.voids.flatMap(({ rows: [top, bottom], ...counts }) =>
+        carveVoids(world, spare, counts, top, bottom));
+    for (const index of [...opened].reverse()) {
+        if (dropsAreSafe(world, columnOf(world, index))) continue;
+        world.rock[index] = rock[index];
+        world.fluid[index] = 0;
+    }
+    plan.voids = opened.filter(index => world.rock[index] === EMPTY);
+    settle(world);
+}
+
 // Pools of water and heaps of sand in some chambers, left to run until they are at rest.
 function fillCaves(world, plan) {
     const { sandFromRow, waterFromRow } = config.generation;
@@ -512,7 +547,11 @@ export function settle(world) {
         wakeAll(fluids, world);
         for (let step = 0; step < 1000 && fluids.active.size; step++) stepFluids(fluids, world);
         if (!fluids.active.size) return;
-        for (const index of fluids.active) world.fluid[index] = 0;
+        // Only what is still on the move goes: cells merely awake, a shut pocket's among them, stay.
+        const before = world.fluid.slice();
+        stepFluids(fluids, world);
+        const moving = [...fluids.active].filter(index => world.fluid[index] !== before[index]);
+        for (const index of moving.length ? moving : fluids.active) world.fluid[index] = 0;
     }
 }
 
@@ -532,7 +571,9 @@ function digPockets(world, plan, keep) {
                 && !keep[index] && world.rock[index] !== EMPTY
                 && around(world, index, true).every(other => world.rock[other] !== EMPTY);
         };
-        const cells = growBlob(world, randomCell(world, top, bottom), between(world, smallest, largest), fits);
+        const start = randomCell(world, top, bottom);
+        if (world.random() >= ramp(rowOf(world, start), top)) continue;
+        const cells = growBlob(world, start, between(world, smallest, largest), fits);
         if (cells.length < smallest) continue;
         for (const index of cells) {
             world.rock[index] = EMPTY;
@@ -555,7 +596,9 @@ function digOil(world, plan, keep) {
     };
     plan.oil = [];
     for (let tries = 0; plan.oil.length < oilPockets && tries < 20000; tries++) {
-        const cells = growBlob(world, randomCell(world, oilFromRow, bottom), between(world, smallest, largest), fits);
+        const start = randomCell(world, oilFromRow, bottom);
+        if (world.random() >= ramp(rowOf(world, start), oilFromRow)) continue;
+        const cells = growBlob(world, start, between(world, smallest, largest), fits);
         if (cells.length < smallest) continue;
         for (const index of cells) {
             world.rock[index] = EMPTY;
@@ -571,12 +614,14 @@ function digOil(world, plan, keep) {
 function pourClay(world, plan, keep) {
     const { slumps, slumpSize: [smallest, largest] } = config.generation;
     const fits = index => world.rock[index] === ROCK.clay && !keep[index]
+        && rowOf(world, index) >= config.generation.slumpFromRow
         && around(world, index, true).every(other => world.rock[other] !== EMPTY);
 
     let clay = [];   // where one could start
     world.rock.forEach((rock, index) => { if (fits(index)) clay.push(index); });
     while (plan.slumps.length < slumps && clay.length) {
         const start = pick(world, clay);
+        if (world.random() >= ramp(rowOf(world, start), config.generation.slumpFromRow)) continue;
         const cells = growBlob(world, start, between(world, smallest, largest), fits);
         if (cells.length < smallest) {
             clay = clay.filter(index => !cells.includes(index));
@@ -605,30 +650,33 @@ function layHazards(world, plan, keep) {
     const bottom = world.rows - 2;
 
     // Rubble hangs from the ceilings of the chambers, the first cave excepted, and lies over pockets.
-    const overCaves = plan.chambers.slice(1).flatMap(chamber => chamber.cells)
+    const overCaves = plan.chambers.slice(1).flatMap(chamber => chamber.cells).concat(plan.caverns.flat())
         .filter(index => world.fluid[index] !== SAND)
         .map(index => index - world.columns);
     const overPockets = plan.pockets.flat().map(index => index - world.columns);
-    const rubble = roofs => (from, to) => {
+    const rubble = roofs => {
+        const all = [...roofs];
+        return (from, to) => {
         const fits = index => roofs.has(index) && free(index) && rowOf(world, index) >= from;
-        const starts = [...roofs].filter(index => fits(index) && rowOf(world, index) >= from
-            && rowOf(world, index) <= to);
+        const first = from * world.columns;
+        const last = (to + 1) * world.columns;
+        const starts = all.filter(index => index >= first && index < last && free(index));
         if (!starts.length) return [];
         const patch = growBlob(world, pick(world, starts), between(world, 2, 5), fits, true);
         // Now and then a second cobble on top.
         const top = patch.map(index => index - world.columns)
             .filter(index => free(index) && rowOf(world, index) >= from && world.random() < 0.2);
         return patch.concat(top);
+        };
     };
 
     // Ice lies within 2 cells of water, mostly where there is air above it to walk in.
+    const shores = [];   // the cells beside water, which stays put while hazards are laid
+    world.fluid.forEach((fluid, index) => { if (fluid === WATER) shores.push(...around(world, index)); });
     const ice = (from, to) => {
         const water = index => world.fluid[index] === WATER;
         const inRows = index => rowOf(world, index) >= from && rowOf(world, index) <= to;
-        const banks = [];
-        world.fluid.forEach((fluid, index) => {
-            if (fluid === WATER) banks.push(...around(world, index).filter(other => inRows(other) && free(other)));
-        });
+        const banks = shores.filter(other => inRows(other) && free(other));
         if (!banks.length) return [];
         const walkable = banks.filter(index => world.rock[index - world.columns] === EMPTY && !water(index - world.columns));
         const fits = index => inRows(index) && free(index) && around(world, index, true)
@@ -677,7 +725,7 @@ function layHazards(world, plan, keep) {
     };
 
     const kinds = [
-        { id: ROCK.rubble, count: rubbleCeilings, rows: [firstCaveRows[1] + 1, bottom], make: rubble(new Set(overCaves)) },
+        { id: ROCK.rubble, count: rubbleCeilings, rows: [config.generation.rubbleFromRow, bottom], make: rubble(new Set(overCaves)) },
         { id: ROCK.ice, count: icePatches, rows: iceRows, make: ice },
         { id: ROCK.gas, count: gasSeams, rows: [gasFromRow, bottom], make: gas },
         { id: ROCK.hot, count: hotPatches, rows: [hotFromRow, bottom], make: hot },
@@ -709,12 +757,22 @@ function layHazards(world, plan, keep) {
     }
     // Over pockets, rubble is no shallower than the lone patch.
     const pocketRubble = { ...kinds[0], count: rubblePockets, make: rubble(new Set(overPockets)) };
-    for (const kind of [...kinds, pocketRubble]) {
+    // And more of it further down.
+    const more = (id, count, rows, make) => ({
+        id, count, rows, make, next: Math.max(rows[0], kinds.find(kind => kind.id === id).next)
+    });
+    // Cracked earth down here is in any plain rock, not only in packed earth.
+    const buried = (from, to) => growBlob(world, randomCell(world, from, to), between(world, 2, 6),
+        index => rowOf(world, index) >= from && rowOf(world, index) <= to && free(index));
+    const lower = config.generation.lower.flatMap(({ rows, crumbly: patches, rubble: roofs }) => [
+        more(ROCK.rubble, roofs, rows, rubble(new Set(overCaves))), more(ROCK.crumbly, patches, rows, buried)
+    ]);
+    for (const kind of [...kinds, pocketRubble, ...lower]) {
         const to = kind.rows[1];
         let placed = 0;
         for (let tries = 0; placed < kind.count && tries < kind.count * 20 && kind.next <= to; tries++) {
             const patch = kind.make(kind.next, to);
-            if (patch.length < 2) continue;
+            if (patch.length < 2 || world.random() >= ramp(rowOf(world, patch[0]), kind.rows[0])) continue;
             lay(kind, patch);
             placed++;
         }
@@ -723,14 +781,19 @@ function layHazards(world, plan, keep) {
 
 // Boulders take the place of plain rock that has cave air beside or under it.
 function layBoulders(world, keep) {
-    const { boulders, boulderFromRow } = config.generation;
+    const { boulders, boulderFromRow, lower } = config.generation;
     const air = index => world.rock[index] === EMPTY && !world.fluid[index];
     const spots = [];
     world.rock.forEach((rock, index) => {
         if (rowOf(world, index) < boulderFromRow || keep[index] || !plain.has(rock)) return;
         if ([index + world.columns, index - 1, index + 1].some(air)) spots.push(index);
     });
-    for (const index of shuffle(world, spots).slice(0, boulders)) world.rock[index] = ROCK.boulder;
+    for (const index of shuffle(world, spots.filter(index => world.random() < ramp(rowOf(world, index), boulderFromRow))).slice(0, boulders)) world.rock[index] = ROCK.boulder;
+    for (const { rows: [from, to], boulders: more } of lower) {
+        const left = spots.filter(index => world.rock[index] !== ROCK.boulder
+            && rowOf(world, index) >= from && rowOf(world, index) <= to);
+        for (const index of shuffle(world, left).slice(0, more)) world.rock[index] = ROCK.boulder;
+    }
 }
 
 // Flat patches of fractured rock, of any kind but obsidian and what already falls by itself.
@@ -742,6 +805,7 @@ function layFractures(world, keep) {
         const row = fractureFromRow + Math.floor(Math.sqrt(world.random()) * (bottom - fractureFromRow + 1));
         const fits = index => Math.abs(rowOf(world, index) - row) <= 1 && rowOf(world, index) <= bottom
             && !keep[index] && !world.crack[index] && !whole.has(world.rock[index]);
+        if (world.random() >= ramp(row, fractureFromRow)) continue;
         const start = cellIndex(world, between(world, 0, world.columns - 1), row);
         const cells = growBlob(world, start, between(world, smallest, largest), fits);
         if (cells.length < smallest) continue;

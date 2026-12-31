@@ -20,6 +20,9 @@ const many = n => n === Infinity ? "∞" : n;
 const clawLevel = level => level
     ? `${many(config.upgrades.claws[level] / 1000)} s slide, ${many(config.wallJumps[level])} jump${level > 1 ? "s" : ""} ×${many(config.uses.claws[level])}`
     : "none";
+// What a level of the drill does: the time between strikes, and the hits each one counts for.
+const drillLevel = level => `${config.upgrades.drill[level]} ms a hit`
+    + (config.drillPower[level] > 1 ? ` ×${config.drillPower[level]}` : "");
 // What the values of each upgrade count.
 const units = {
     motors: "ms per cell", drill: "ms per hit", cargo: "finds", hull: "points",
@@ -30,7 +33,7 @@ const itemEffects = {
     charge: "blows up rock · C",
     ladder: "climb a shaft, 10 cells · L",
     plateau: "floor, or prop for a ceiling · P",
-    teleporter: "both ends within 10 cells · T"
+    teleporter: `two ends, any distance apart · T`
 };
 
 const white = 0xffffff;
@@ -43,8 +46,8 @@ const messageMs = 3000;
 const fadeMs = 900;         // the end of messageMs, spent fading
 const hullWidth = 110;
 
-const panelWidth = 580;
-const rowHeight = 24;
+let panelWidth = 580;
+let rowHeight = 24;
 const sectionGap = 8;       // under repair
 const padding = 8;
 
@@ -79,6 +82,7 @@ function describe(robot, row) {
             ? `${show(level)} ${units[row]}`
             : `${show(level)} → ${show(level + 1)} ${units[row]}`;
         if (row === "claws") effect = cost === null ? clawLevel(level) : `${level ? clawLevel(level) : "walls:"} → ${clawLevel(level + 1)}`;
+        if (row === "drill") effect = cost === null ? drillLevel(level) : `${drillLevel(level)} → ${drillLevel(level + 1)}`;
         if (row === "drill" && level + 1 === config.obsidianDrillLevel) effect += ", cuts obsidian";
         return {
             level: `level ${level}/${values.length - 1}`,
@@ -97,7 +101,13 @@ function describe(robot, row) {
     };
 }
 
-export function createHud(app) {
+export function createHud(app, { touch = false } = {}) {
+    // A narrow view: two lines in the top bar, and two to each row of the base menu.
+    const narrow = config.viewWidth < 600;
+    const twoLines = config.hudHeight > 40;
+    panelWidth = narrow ? config.viewWidth - 10 : 580;
+    rowHeight = narrow ? 36 : 24;
+
     function label(parent, x, y, fontSize = 16, outlined = false) {
         const style = { fill: white, fontSize, fontFamily: "sans-serif" };
         if (outlined) style.stroke = { color: config.colors.outline, width: 4 };
@@ -133,39 +143,47 @@ export function createHud(app) {
         .fill(config.colors.hud);
     app.stage.addChild(bar);
     const money = label(app.stage, 10, 6);
-    label(app.stage, 128, 6).text = "Hull";
+    const hullX = twoLines ? 160 : 128;
+    label(app.stage, hullX, 6).text = "Hull";
     const gauge = new PIXI.Graphics().rect(0, 0, hullWidth, 18).fill(0x3a3a3a);
     const gaugeFill = new PIXI.Graphics().rect(0, 0, hullWidth, 18).fill(white);
-    gauge.position.set(166, 7);
-    gaugeFill.position.set(166, 7);
+    gauge.position.set(hullX + 38, 7);
+    gaugeFill.position.set(hullX + 38, 7);
     app.stage.addChild(gauge, gaugeFill);
-    const hull = label(app.stage, 166 + hullWidth / 2, 8, 13, true);
+    const hull = label(app.stage, hullX + 38 + hullWidth / 2, 8, 13, true);
     hull.anchor.set(0.5, 0);
-    const lives = label(app.stage, 290, 6);
-    const cargo = label(app.stage, 360, 6);
-    const kits = label(app.stage, 472, 6);
-    const charges = label(app.stage, 534, 6);
+    const lives = label(app.stage, twoLines ? config.viewWidth - 80 : 290, 6);
+    const cargo = label(app.stage, twoLines ? 10 : 360, twoLines ? 30 : 6);
+    const kits = label(app.stage, twoLines ? 130 : 472, twoLines ? 30 : 6);
+    const charges = label(app.stage, twoLines ? 200 : 534, twoLines ? 30 : 6);
     const laid = label(app.stage, 10, config.hudHeight + 6, 14, true);   // under the bar, which is full
     const charged = label(app.stage, 10, config.hudHeight + 26, 14, true);
-    const depth = label(app.stage, config.viewWidth - 10, 7, 15);
+    const depth = label(app.stage, config.viewWidth - 10, twoLines ? 31 : 7, 15);
     depth.anchor.set(1, 0);
 
     // At the bottom of the view, away from the robot.
     const hint = label(app.stage, config.viewWidth / 2, config.hudHeight + config.viewHeight - 28, 15, true);
     hint.anchor.set(0.5, 0);
-    hint.text = "Enter: base menu";
+    hint.text = touch ? "Shop button: base menu" : "Enter: base menu";
 
     // The base menu, under the first row of the view, where the robot is while at the base.
     const baseHeight = rowY(baseRows.length - 1) + rowHeight + 30;
     const basePanel = container(app.stage,
         (config.viewWidth - panelWidth) / 2, config.hudHeight + 2 * config.cellSize + 8);
+    const fit = (panel, width, height, top) => {
+        const scale = Math.min(1, (config.viewWidth - 8) / width, (config.viewHeight - 8) / height);
+        panel.scale.set(scale);
+        panel.position.set((config.viewWidth - width * scale) / 2,
+            config.hudHeight + Math.max(4, Math.min(top, config.viewHeight - height * scale - 4)));
+    };
+    fit(basePanel, panelWidth, baseHeight, 2 * config.cellSize + 8);
     const baseHighlight = frame(basePanel, panelWidth, baseHeight, rowHeight);
     const baseTexts = new Map(baseRows.map(row => {
         const line = container(basePanel);   // moved to where the menu has the row
         const texts = {
-            name: label(line, 18, 3, 15),
-            level: label(line, 160, 3, 13),
-            effect: label(line, 245, 3, 13),
+            name: label(line, 18, 3, narrow ? 16 : 15),
+            level: label(line, narrow ? 190 : 160, narrow ? 5 : 3, 13),
+            effect: label(line, narrow ? 18 : 245, narrow ? 21 : 3, narrow ? 12 : 13),
             price: label(line, panelWidth - 18, 3, 15)
         };
         texts.name.text = names[row];
@@ -175,18 +193,23 @@ export function createHud(app) {
     const keys = label(basePanel, panelWidth / 2, baseHeight - 24, 13);
     keys.anchor.set(0.5, 0);
     keys.tint = grey;
-    keys.text = "Up/Down, PgUp/PgDn: choose · Enter: buy · Left/Right: drive off · Esc: close";
+    keys.text = touch ? "Tap a row to buy · tap outside to close"
+        : "Up/Down, PgUp/PgDn: choose · Enter: buy · Left/Right: drive off · Esc: close";
+    keys.style.wordWrap = true;
+    keys.style.wordWrapWidth = panelWidth - 16;
 
     // Below the robot and clear of the base menu.
     const message = label(app.stage, config.viewWidth / 2, config.hudHeight + config.viewHeight - 90, 20, true);
     message.anchor.set(0.5);
     message.style.align = "center";
+    message.style.wordWrap = true;
+    message.style.wordWrapWidth = config.viewWidth - 20;
     message.visible = false;
     let messageEnd = 0;
 
     // Someone talking, in a box along the bottom of the view.
-    const talkWidth = 660;
-    const talkHeight = 150;
+    const talkWidth = Math.min(660, config.viewWidth - 12);
+    const talkHeight = narrow ? 200 : 150;
     const speech = container(app.stage,
         (config.viewWidth - talkWidth) / 2, config.hudHeight + config.viewHeight - talkHeight - 12);
     speech.addChild(new PIXI.Graphics()
@@ -211,6 +234,23 @@ export function createHud(app) {
     let rank = null;   // the last one shown
 
     function drawTalk(talk, world) {
+        if (talk.replace) {
+            face.text = "\u{1F300}";
+            who.text = "Remove the other teleporter?";
+            said.text = "This row already has one. Laying an end here removes that pair, with no refund.";
+            gift.text = "";
+            more.text = "Y: replace it \u00b7 N (default), Enter, Esc: keep it";
+            return;
+        }
+        if (talk.find !== null) {
+            const { icon, name, value, note } = FINDS[talk.find - 1];
+            face.text = icon;
+            who.text = name;
+            said.text = note;
+            gift.text = `+${value} money`;
+            more.text = "A curio · Enter: keep going";
+            return;
+        }
         const speaker = folkAt(world, talk.index);
         const last = talk.line === speaker.lines.length - 1;
         face.text = speaker.icon;
@@ -230,8 +270,8 @@ export function createHud(app) {
     const pauseRow = 36;
     const pauseTop = 50;   // first row, inside the panel
     const pauseHeight = pauseTop + pauseRow * pauseRows.length + 36;
-    const pausePanel = container(pause,
-        (config.viewWidth - pauseWidth) / 2, config.hudHeight + (config.viewHeight - pauseHeight) / 2);
+    const pausePanel = container(pause);
+    fit(pausePanel, pauseWidth, pauseHeight, (config.viewHeight - pauseHeight) / 2);
     const pauseHighlight = frame(pausePanel, pauseWidth, pauseHeight, pauseRow);
     const title = label(pausePanel, pauseWidth / 2, 12, 22);
     title.anchor.set(0.5, 0);
@@ -247,7 +287,7 @@ export function createHud(app) {
     const pauseKeys = label(pausePanel, pauseWidth / 2, pauseHeight - 24, 13);
     pauseKeys.anchor.set(0.5, 0);
     pauseKeys.tint = grey;
-    pauseKeys.text = "Up/Down: choose · Enter: select · Esc: continue";
+    pauseKeys.text = touch ? "Tap a row" : "Up/Down: choose · Enter: select · Esc: continue";
 
     function drawBar(robot) {
         const { maxHull, cargoSize } = stats(robot);
@@ -264,7 +304,8 @@ export function createHud(app) {
         charges.text = `Charges ${robot.items.charge}`;
         laid.text = `Ladders ${robot.items.ladder} · Plateaus ${robot.items.plateau}`
             + ` · Teleporters ${robot.items.teleporter}`;
-        depth.text = `Depth ${robot.row} · Record ${robot.record}`;
+        depth.text = config.hudHeight > 40 ? `Depth ${robot.row}`   // the record doesn't fit a small screen
+            : `Depth ${robot.row} · Record ${robot.record}`;
         laid.text += ` · Curios ${robot.found.length} · Met ${robot.met.length}`
             + ` · ${RANKS[rankOf(robot)].name}`;
         // What is left of the things with a limited number of uses.
@@ -312,21 +353,31 @@ export function createHud(app) {
             case "wrecked":
                 return "Wrecked!";
             case "spent":
-                return `No ${event.tool === "claws" ? "claw grips" : "jetpack bursts"} left! Recharge at the base`;
+                return `No ${event.tool === "claws" ? "wall jumps" : "jetpack bursts"} left! Recharge at the base`;
             case "exploded":
                 return event.cause === "oil" ? "The petroleum is on fire!" : undefined;
-            case "tooFar":
-                return `Too far: the two ends must be within ${config.items.teleporter.range} cells`;
-            case "found": {
-                const { name, value, note } = FINDS[event.id - 1];
-                return `${name}: +${value}\n${note}`;
-            }
+            case "replaced":
+                return "The old teleporter on this level is gone";
+            case "hurt":
+                return event.cause === "beast" ? "Something tore into you!" : undefined;
+            case "chill":
+                return "The water is freezing!";
             case "blocked":
                 return `Obsidian needs drill level ${config.obsidianDrillLevel}`;
         }
     }
 
     return {
+        // The row of the open menu under a point of the view; -1 between rows, null outside the panel.
+        rowAt(menu, point) {
+            const base = menu.open === "base";
+            const [panel, width, count, top, height] = base ? [basePanel, panelWidth, menu.rows.length, rowY, rowHeight]
+                : [pausePanel, pauseWidth, pauseRows.length, n => pauseTop + n * pauseRow, pauseRow];
+            const at = panel.toLocal(point);
+            if (at.x < 0 || at.x > width || at.y < 0 || at.y > panel.getLocalBounds().height) return null;
+            const row = Array.from({ length: count }, (_, n) => n).find(n => at.y >= top(n) && at.y < top(n) + height);
+            return row ?? -1;
+        },
         draw(robot, menu, talk, world) {
             drawBar(robot);
             const reached = rankOf(robot);

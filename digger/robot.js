@@ -36,7 +36,7 @@ export function createRobot() {
         jetUsed: 0,        // uses since the base,
         gripUsed: 0,
         laserUsed: 0,
-        jetFresh: true,    // whether the next burst, or grip, counts as a new use,
+        jetFresh: true,    // whether the next burst, or wall jump, counts as a new use,
         gripFresh: true,
         jetSpent: false,   // and whether there is none left
         gripSpent: false,
@@ -64,6 +64,7 @@ export function createRobot() {
         items: { kit: 0, charge: 0, ladder: 0, plateau: 0, teleporter: 0 },
         waterMs: 0,        // time spent in water since a gem was last washed away
         heat: 0,           // fraction of a hull point burnt but not yet taken
+        chill: 0,          // hull points' worth of freezing water, this dip
         record: 0,         // deepest row reached
         zones: 1,          // how many of config.zones have been entered
         found: [],         // curio ids picked up
@@ -73,7 +74,8 @@ export function createRobot() {
                            //   { type: "opened", index }            something left this cell
                            //   { type: "blocked", index }           obsidian, drill too weak
                            //   { type: "landed", index, cells }
-                           //   { type: "hurt", index, amount, cause: "fall"|"rubble"|"earth"|"gas"|"charge"|"heat" }
+                           //   { type: "hurt", index, amount, cause: "fall"|"rubble"|"earth"|"gas"|"charge"|"heat"|"frost" }
+                           //   { type: "chill" }                    in freezing water
                            //   { type: "buried" }                   under loose earth
                            //   { type: "wrecked" }, { type: "rescued", fee, wrecked }, { type: "gameover" }
                            //   { type: "charge", index }            a charge was put down
@@ -106,6 +108,7 @@ export function stats(robot) {
     return {
         moveMs: values.motors[levels.motors],
         hitMs: values.drill[levels.drill],
+        hitPower: config.drillPower[levels.drill],
         cargoSize: values.cargo[levels.cargo],
         maxHull: values.hull[levels.hull],
         safeFall: values.shocks[levels.shocks],
@@ -163,6 +166,7 @@ export function update(robot, world, ms) {
     robot.laserMs = Math.max(0, robot.laserMs - ms);
     wash(robot, world, ms);
     burn(robot, world, ms);
+    chill(robot, world, ms);
 
     const count = Math.ceil(ms / longestStep);
     for (let i = 0; i < count; i++) step(robot, world, ms / count);
@@ -284,8 +288,8 @@ function step(robot, world, ms) {
     }
     robot.edgeMs = standing || robot.climbing ? physics.coyoteMs : Math.max(0, robot.edgeMs - ms);
 
-    const onIce = standing && rockBelow(robot, world) === ROCK.ice;
-    const sliding = onIce && Math.abs(robot.vx) > 1;
+    const onIce = standing && (rockBelow(robot, world) === ROCK.ice || rockBelow(robot, world) === ROCK.thinice);
+    const sliding = onIce && Math.abs(robot.vx) > 1.7;
     const digging = supported && !buried ? work(robot, world, ms, sliding, wet) : null;
     if (!digging) robot.dig = null;
 
@@ -352,45 +356,44 @@ function step(robot, world, ms) {
 }
 
 // The claws. Holding an arrow into a wall slides down it, and D there jumps off it and away, which
-// climbs a shaft. One use lasts from leaving the ground to landing, with so much sliding and so many
-// jumps. They can't catch a fall that has already got too long.
+// climbs a shaft. A flight has so much sliding and so many jumps. Sliding is free; only jumping is
+// rationed: the first wall jump after leaving the ground is a use, good until landing. They can't
+// catch a fall that has already got too long.
 function claws(robot, world, ms, { side, wet, safeFall, jumpSpeed, speed, standing }) {
     const { gripTime, gripUses, wallJumps } = stats(robot);
     if (standing) {
         robot.gripFresh = true;
-        robot.gripMs = gripUses > robot.gripUsed ? gripTime : 0;
+        robot.gripMs = gripTime;
         robot.jumpsUsed = 0;
     }
-    const ready = gripTime > 0 && !wet && !standing && !robot.climbing && (!robot.gripFresh || gripUses > robot.gripUsed);
-    const use = () => {
-        if (!robot.gripFresh) return;
-        robot.gripFresh = false;
-        robot.gripUsed++;
-    };
+    const ready = gripTime > 0 && !wet && !standing && !robot.climbing;
 
     robot.sliding = ready && Boolean(side) && robot.gripMs > 0 && robot.vy > 0
         && touches(robot, world, side) && (robot.sliding || robot.y - robot.peak <= safeFall);
     if (robot.sliding) {
-        use();
         robot.gripMs = Math.max(0, robot.gripMs - ms);
         robot.peak = robot.y;
     }
-    kick(robot, world, { side, ready, safeFall, jumpSpeed, speed, wallJumps, use });
-    // Gone once the last use is over: nothing left of it, or back on the ground.
-    if (gripTime > 0 && gripUses <= robot.gripUsed && (standing || !robot.gripMs && robot.jumpsUsed >= wallJumps)) {
+    const canJump = ready && (!robot.gripFresh || gripUses > robot.gripUsed);
+    kick(robot, world, { side, ready: canJump, safeFall, jumpSpeed, speed, wallJumps });
+    // Gone once the last use is over: no jump left in it, or back on the ground.
+    if (gripTime > 0 && gripUses <= robot.gripUsed && (standing || robot.jumpsUsed >= wallJumps)) {
         spend(robot, "gripSpent", "claws");
     }
 }
 
 // D in the air beside a wall, with an arrow held or sliding down it.
-function kick(robot, world, { side, ready, safeFall, jumpSpeed, speed, wallJumps, use }) {
+function kick(robot, world, { side, ready, safeFall, jumpSpeed, speed, wallJumps }) {
     if (robot.jumpMs <= 0 || robot.edgeMs > 0 || !ready || robot.jumpsUsed >= wallJumps || !side && !robot.sliding) return;
     const { gripReach } = config.physics;
     const wall = [side || -1, -side || 1].find(way => touches(robot, world, way, gripReach));
     if (wall === undefined || robot.y - robot.peak > safeFall) return;
     // About to land: the press is kept for the jump from the ground.
     if (robot.vy > 0 && rowBlocks(robot, world, Math.floor(robot.y + config.body.feet + 0.35))) return;
-    use();
+    if (robot.gripFresh) {
+        robot.gripFresh = false;
+        robot.gripUsed++;
+    }
     robot.jumpsUsed++;
     Object.assign(robot, {
         vx: -wall * speed, vy: -jumpSpeed, jumping: true, leaping: false, sliding: false, peak: robot.y,
@@ -505,6 +508,7 @@ function move(robot, world, time, { wet, side, wallKey, digging, speed, onIce, s
         if (wet) robot.vx = approach(vx, wanted / config.waterSlowdown, accel * time);
         else if (!onIce) robot.vx = approach(vx, wanted, speed / (ms / 1000) * easing(Math.min(Math.abs(vx) / speed, 1)) * air * time);
         else if (wanted) robot.vx = approach(vx, wanted, accel * time * physics.iceGrip);
+        else robot.vx = approach(vx, 0, speed / (physics.decelMs / 1000) * physics.iceBrake * time);
         moveSideways(robot, world, (vx + robot.vx) / 2 * time, time);
     }
 
@@ -659,11 +663,11 @@ function drill(robot, world, index, ms) {
     if (robot.dig?.index !== index || robot.dig.material !== material) robot.dig = { index, material, elapsed: 0 };
     robot.dig.elapsed += ms;
 
-    const { hitMs } = stats(robot);
+    const { hitMs, hitPower } = stats(robot);
     while (robot.dig.elapsed >= hitMs - tiny) {
         robot.dig.elapsed -= hitMs;
-        const broke = hitCell(world, index);
-        robot.events.push({ type: broke ? "broke" : "hit", index, material });
+        const broke = hitCell(world, index, hitPower);
+        robot.events.push({ type: broke ? "broke" : "hit", index, material, blows: hitPower });
         if (broke) {
             robot.events.push({ type: "opened", index });
             return true;
@@ -711,6 +715,22 @@ function wash(robot, world, ms) {
         robot.cargo.splice(robot.cargo.indexOf(cheapest), 1);
         robot.events.push({ type: "washed", index: cellIndex(world, robot.column, robot.row), gem: cheapest });
     }
+}
+
+// Water with ice around it freezes the hull.
+function chill(robot, world, ms) {
+    const icy = [ROCK.ice, ROCK.thinice, ROCK.icicle, ROCK.permafrost];
+    const cold = robot.row >= config.chillFromRow && world.fluid[cellIndex(world, robot.column, robot.row)] === WATER
+        && [-2, -1, 0, 1, 2].some(dx => [-2, -1, 0, 1, 2].some(dy => isInside(world, robot.column + dx, robot.row + dy)
+            && icy.includes(world.rock[cellIndex(world, robot.column + dx, robot.row + dy)])));
+    if (!cold) {
+        robot.chill = 0;
+        return;
+    }
+    if (!robot.chill) robot.events.push({ type: "chill" });
+    const before = robot.chill ?? 0;
+    robot.chill = before + config.chillPerSecond * ms / 1000;
+    hurt(robot, world, Math.floor(robot.chill) - Math.floor(before), "frost");
 }
 
 // Hot rock burns whatever touches it.
@@ -828,10 +848,11 @@ export function fireLaser(robot, world) {
     return true;
 }
 
-// Lays one end of a teleporter in the robot's cell: a new pair takes one from the items, its second
-// end has to be within range of the first. On the first end again, it is picked back up.
-export function placeTeleporter(robot, world) {
-    const { range, max } = config.items.teleporter;
+// Lays one end of a teleporter in the robot's cell: a new pair takes one from the items, and its
+// second end can be anywhere. On the first end again, it is picked back up. A row holds one teleporter: an end laid on the row of another pair does away
+// with that whole pair, and nothing is given back.
+export function placeTeleporter(robot, world, confirmed = false) {
+    const { max } = config.items.teleporter;
     const here = cellIndex(world, robot.column, robot.row);
     const open = world.portals.find(pair => pair.b === null);
     if (open?.a === here) {
@@ -840,21 +861,37 @@ export function placeTeleporter(robot, world) {
         return true;
     }
     if (world.portals.some(pair => pair.a === here || pair.b === here)) return false;
-    if (open) {
-        const dx = robot.column - open.a % world.columns;
-        const dy = robot.row - Math.floor(open.a / world.columns);
-        if (Math.hypot(dx, dy) > range) {
-            robot.events.push({ type: "tooFar" });
+    if (!open && !robot.items.teleporter) return false;
+
+    const onThisRow = index => index !== null && Math.floor(index / world.columns) === robot.row;
+    const kept = world.portals.filter(pair => pair === open || !onThisRow(pair.a) && !onThisRow(pair.b));
+    if (kept.length < world.portals.length) {
+        if (!confirmed) {   // nothing is lost without a yes
+            robot.events.push({ type: "confirmReplace" });
             return false;
         }
-        open.b = here;
-    } else {
-        if (!robot.items.teleporter) return false;
+        robot.events.push({ type: "replaced" });
+    }
+    world.portals = kept;
+
+    if (open) open.b = here;
+    else {
         robot.items.teleporter--;
         world.portals.push({ a: here, b: null });
     }
     robot.onPad = here;   // it doesn't go off under the one laying it
     return true;
+}
+
+// While one end waits for the other: how many rows off the robot is, and whether an end laid here
+// would do away with another pair on this row. Null when no end is waiting.
+export function teleportReach(robot, world) {
+    const open = world.portals.find(pair => pair.b === null);
+    if (!open) return null;
+    const rows = Math.abs(robot.row - Math.floor(open.a / world.columns));
+    const onThisRow = index => index !== null && Math.floor(index / world.columns) === robot.row;
+    const replaces = world.portals.some(pair => pair !== open && (onThisRow(pair.a) || onThisRow(pair.b)));
+    return { rows, replaces, onEnd: open.a === cellIndex(world, robot.column, robot.row) };
 }
 
 // Stepping onto an end goes to the other, unless that has been filled in.

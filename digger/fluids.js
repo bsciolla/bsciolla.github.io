@@ -100,13 +100,14 @@ function sandTarget(world, column, row, step, reach) {
     return reach ? slide(world, column, row, step, reach) : null;
 }
 
-// One cell along, towards the nearest drop.
+// One cell along, towards the nearest drop. Sand can't go where the robot is, so for sand that is
+// neither a way nor a drop: it would step off the robot's head and back again for ever.
 function slide(world, column, row, step, reach) {
-    const first = dropDistance(world, column, row, step.side, reach);
-    const second = dropDistance(world, column, row, -step.side, reach);
+    const blocked = isGranular(world.fluid[cellIndex(world, column, row)]) ? step.occupied : undefined;
+    const first = dropDistance(world, column, row, step.side, reach, blocked);
+    const second = dropDistance(world, column, row, -step.side, reach, blocked);
     if (first === Infinity && second === Infinity) return null;
-    const target = cellIndex(world, column + (first <= second ? step.side : -step.side), row);
-    return step.occupied.has(target) && isGranular(world.fluid[cellIndex(world, column, row)]) ? null : target;
+    return cellIndex(world, column + (first <= second ? step.side : -step.side), row);
 }
 
 // Below, else diagonally below, else one cell along the row towards the nearest drop. Without a drop
@@ -130,11 +131,12 @@ function waterTarget(world, column, row, step, fluid) {
 }
 
 // How far the nearest drop is on one side, going through open cells; Infinity if there is none in reach.
-function dropDistance(world, column, row, side, reach) {
+function dropDistance(world, column, row, side, reach, blocked) {
+    const free = (x, y) => isOpen(world, x, y) && !blocked?.has(cellIndex(world, x, y));
     for (let distance = 1; distance <= reach; distance++) {
         const x = column + side * distance;
-        if (!isOpen(world, x, row)) break;
-        if (isOpen(world, x, row + 1)) return distance;
+        if (!free(x, row)) break;
+        if (free(x, row + 1)) return distance;
     }
     return Infinity;
 }

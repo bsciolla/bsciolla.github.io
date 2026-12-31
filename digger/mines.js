@@ -2,8 +2,9 @@
 // the other on the way down. Also the lift stations. Part of generate.js: all randomness comes from
 // world.random.
 import { config } from "./config.js";
-import { EMPTY, OIL, PLAIN, ROCK, SAND, WATER, cellIndex, isInside } from "./world.js";
+import { EMPTY, OIL, PLAIN, ROCK, SAND, WATER, cellIndex, isInside, mineAt } from "./world.js";
 import { around, between, cover, growBlob, settle } from "./generate.js";
+import { carveVoids } from "./voids.js";
 
 // A small room for a lift station, over plain rock, which nothing else is dug or laid into.
 export function digStation(world, plan, keep, row) {
@@ -36,6 +37,23 @@ function layGround(world) {
     });
 }
 
+// A flat ellipse with a ragged edge somewhere between two rows: its cells, middle row and half height.
+export function cave(world, [smallest, largest], top, bottom) {
+    const size = between(world, smallest, largest);
+    const deep = between(world, 2, 4);
+    const wide = Math.max(2, Math.round(size / (Math.PI * deep)));
+    const x = between(world, wide + 1, world.columns - 2 - wide);
+    const middle = between(world, top + deep, bottom - deep);
+    const cells = [];
+    for (let dy = -deep; dy <= deep; dy++) {
+        for (let dx = -wide; dx <= wide; dx++) {
+            if ((dx / (wide + 0.5)) ** 2 + (dy / (deep + 0.5)) ** 2 > 1 - world.random() * 0.25) continue;
+            cells.push(cellIndex(world, x + dx, middle + dy));
+        }
+    }
+    return { cells, middle, deep };
+}
+
 // Digs one mine, between its rows.
 function digMine(world, plan, keep, mine, top, bottom) {
     const random = () => world.random();
@@ -61,27 +79,19 @@ function digMine(world, plan, keep, mine, top, bottom) {
     };
 
     // Beds of other rock in the ground of the mine, before anything is dug.
-    for (const bed of mine.beds) patches(18, [10, 30], solid, index => { world.rock[index] = ROCK[bed]; });
+    for (const bed of mine.beds) patches(9, [10, 30], solid, index => { world.rock[index] = ROCK[bed]; });
 
     // Caves: flat ellipses with a ragged edge. Some are flooded to the roof or part way.
     const floors = new Set();
     for (let n = 0; n < mine.caves; n++) {
-        const size = between(world, ...mine.caveSize);
-        const deep = between(world, 2, 4);
-        const wide = Math.max(2, Math.round(size / (Math.PI * deep)));
-        const x = between(world, wide + 1, world.columns - 2 - wide);
-        const y = between(world, top + deep, bottom - deep);
+        const { cells, middle, deep } = cave(world, mine.caveSize, top, bottom);
         const water = random() < (mine.flooded ?? 0);
-        const level = y - between(world, -1, deep);
-        for (let dy = -deep; dy <= deep; dy++) {
-            for (let dx = -wide; dx <= wide; dx++) {
-                if ((dx / (wide + 0.5)) ** 2 + (dy / (deep + 0.5)) ** 2 > 1 - random() * 0.25) continue;
-                const index = cellIndex(world, x + dx, y + dy);
-                if (!inside(index)) continue;
-                open(index);
-                if (water && y + dy >= level) world.fluid[index] = WATER;
-                floors.add(index + world.columns);
-            }
+        const level = middle - between(world, -1, deep);
+        for (const index of cells) {
+            if (!inside(index)) continue;
+            open(index);
+            if (water && row(index) >= level) world.fluid[index] = WATER;
+            floors.add(index + world.columns);
         }
     }
     // Long drops, two cells wide.
@@ -95,7 +105,15 @@ function digMine(world, plan, keep, mine, top, bottom) {
             }
         }
     }
+    // Cracks, chasms and the rest, some holding what the mine runs with.
+    plan.deep.push(...carveVoids(world, keep, mine.voids ?? {}, top, bottom,
+        { liquid: mine.oil ? OIL : WATER, frozen: Boolean(mine.iceFloors) }));
     if (mine.iceFloors) {
+        // A skin of ice over the standing water.
+        for (let index = top * world.columns; index < (bottom + 1) * world.columns; index++) {
+            if (inside(index) && world.rock[index] === EMPTY && !world.fluid[index]
+                && world.fluid[index + world.columns] === WATER && random() < 0.8) world.rock[index] = ROCK.thinice;
+        }
         for (const index of floors) if (solid(index) && !world.fluid[index - world.columns]) world.rock[index] = ROCK.ice;
     }
 
@@ -129,8 +147,18 @@ function digMine(world, plan, keep, mine, top, bottom) {
             world.rock[from[between(world, 0, from.length - 1)]] = ROCK[rock];
         }
     };
-    take(mine.rubble, "rubble", index => air(index + world.columns));
+    patches(mine.rubble, [2, 5], index => solid(index) && air(index + world.columns), lay("rubble"));
     take(mine.boulders, "boulder", () => true);
+
+    // Icicles hang from whatever roofs the air.
+    const roofed = [];
+    for (let index = top * world.columns; index < (bottom + 1) * world.columns; index++) {
+        if (inside(index) && air(index) && solid(index - world.columns)) roofed.push(index);
+    }
+    for (let n = 0; n < (mine.icicles ?? 0) && roofed.length; n++) {
+        const [index] = roofed.splice(between(world, 0, roofed.length - 1), 1);
+        world.rock[index] = ROCK.icicle;
+    }
 
     // Fractured rock, in flat patches.
     patches(mine.fractures, [3, 10], index => solid(index) && !world.crack[index], index => { world.crack[index] = 1; });
@@ -148,4 +176,11 @@ export function digMines(world, plan, keep) {
         digMine(world, plan, keep, mine, top, next - config.generation.borderWave - 1);
     });
     settle(world);
+    // Petroleum may have run up to hot rock, laid before it moved: that rock is cold.
+    world.fluid.forEach((fluid, index) => {
+        if (fluid !== OIL) return;
+        for (const near of around(world, index)) {
+            if (world.rock[near] === ROCK.hot) world.rock[near] = ROCK[mineAt(Math.floor(near / world.columns))?.rock ?? "basalt"];
+        }
+    });
 }

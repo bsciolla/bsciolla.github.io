@@ -88,6 +88,20 @@ test("sand rests on the robot until it leaves", () => {
     assert.deepEqual(shaft.picture(), [".", ".", "s"]);
 });
 
+test("sand doesn't take the robot's cell for a drop, and step to and fro over its head", () => {
+    const ledge = carve([
+        "#s...#",
+        "#.##.#",
+        "######"
+    ]);
+    settle(ledge, [ledge.at(1, 1)]);
+    assert.deepEqual(ledge.picture(), [
+        "#....#",
+        "#.##s#",
+        "######"
+    ]);
+});
+
 test("sand sinks in water", () => {
     const shaft = carve(["s", "s", "w", "w"]);
     settle(shaft);

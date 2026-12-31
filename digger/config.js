@@ -28,8 +28,10 @@ export const config = {
         shield: [8, 4, 0]                         // hull lost per second touching hot rock
     },
     wallJumps: [0, 1, 2, 3, 5, Infinity],         // jumps off walls in one use of the claws, per level
-    // How many times claws and jetpack work before going back to the base, per level. A use starts on
-    // leaving the ground and ends on landing. The top level has no limit.
+    drillPower: [1, 1, 1, 2, 3, 4],               // hits each strike of the drill counts for, per level
+    // How many times the claws' wall jumps and the jetpack work before going back to the base, per
+    // level. A use starts at the first wall jump, or burst, and ends on landing; sliding down a wall is
+    // free. The top level has no limit.
     uses: { claws: [0, 3, 4, 6, 8, Infinity], jetpack: [0, 3, 6, Infinity] },
     laser: { range: 8, cooldownMs: 350 },
     upgradeCosts: [40, 120, 300, 700, 1500],      // tracks with 5 levels
@@ -42,7 +44,7 @@ export const config = {
         charge: { price: 40, max: 5, fuseMs: 2000 },
         ladder: { price: 30, max: 5, length: 10 },   // cells
         plateau: { price: 30, max: 5, length: 10 },
-        teleporter: { price: 90, max: 3, range: 10 }   // a pair, its ends no further apart than that
+        teleporter: { price: 90, max: 3 }   // a pair, any distance apart
     },
     startLadders: 2,            // walls can't be climbed at first
     repairPrice: 1,             // per hull point, at the base
@@ -65,7 +67,8 @@ export const config = {
         slideSpeed: 3.5,        // fastest fall while sliding down a wall,
         slideBrake: 45,         // which a faster fall is slowed to at this rate, not at once
         kickLockMs: 170,        // after a wall kick, the arrow back to that wall is ignored this long
-        iceGrip: 0.12,          // and on ice, where nothing slows the robot down by itself
+        iceGrip: 0.47,          // share of the push that bites on ice,
+        iceBrake: 0.4,          // and of the braking once the arrow is let go
         climbSpeed: 3.4,        // up and down a ladder
         jetSpeed: 5.1,          // upwards, once the jetpack has got it going
         jetAccel: 51,
@@ -81,6 +84,12 @@ export const config = {
     blastDamage: { gas: 35, charge: 40, oil: 35 },
     chainDelayMs: 300,
     rubble: { damage: 25, shakeMs: 800, fallMs: 90, triggerDepth: 4 },
+
+    // Icicles come down on whoever stands under them, or runs past. Thin ice gives way underfoot.
+    icicle: { damage: 30, shakeMs: 420, triggerDepth: 9, noisy: 3 },   // cells a second that sets off the next ones
+    thinice: { shakeMs: 550 },
+    chillPerSecond: 5,          // hull lost in water with ice around,
+    chillFromRow: 320,          // in the Frozen Deep and below only
 
     // Loose earth looks like soil, but caves in once there is nothing under it.
     loose: { damage: 10, shakeMs: 450, buryMs: 1500, struggleMs: 250 },   // each key press frees it that much sooner
@@ -116,9 +125,9 @@ export const config = {
         { name: "Topsoil", fromRow: 1, bonus: 0 },
         { name: "Clay beds", fromRow: 41, bonus: 100 },
         { name: "Sandstone", fromRow: 91, bonus: 300 },
-        { name: "Basalt", fromRow: 171, bonus: 800 },
+        { name: "Basalt", fromRow: 216, bonus: 800 },
         { name: "Drowned Galleries", fromRow: 256, bonus: 1500, note: "Water everywhere. Mind your cargo." },
-        { name: "Frozen Deep", fromRow: 320, bonus: 2000, note: "Ice underfoot, and long drops." },
+        { name: "Frozen Deep", fromRow: 320, bonus: 2000, note: "Icicles, thin ice and freezing water. Walk softly." },
         { name: "Oil Fields", fromRow: 384, bonus: 2600, note: "Petroleum and hot rock. Do not mix." },
         { name: "Shattered Depths", fromRow: 448, bonus: 3200, note: "Everything here is cracked." },
         { name: "The Dark", fromRow: 512, bonus: 4000, note: "Your lamp barely reaches. The riches are here." }
@@ -129,24 +138,30 @@ export const config = {
     // `rooms` are the scripted layouts it gets.
     mines: [
         {
-            rock: "marble", beds: ["schist", "chalk"], fromRow: 255, caves: 16, caveSize: [30, 90], flooded: 0.7, water: 12, sand: 8,
-            fractures: 12, rubble: 8, rooms: ["sunkenHall", "sandTreasury", "cistern", "boiler", "geode"]
+            rock: "marble", beds: ["schist", "chalk"], fromRow: 255, caves: 26, caveSize: [30, 90], flooded: 0.6, shafts: 6, water: 12, sand: 14,
+            voids: { cracks: 8, chasms: 2, combs: 4, slices: 4, seams: 6 },
+            gas: 10, crumbly: 55, rubble: 55, boulders: 60, fractures: 65, rooms: ["sunkenHall", "sandTreasury", "cistern", "boiler", "geode"]
         },
         {
-            rock: "permafrost", beds: ["shale", "conglomerate"], fromRow: 319, caves: 10, caveSize: [20, 60], shafts: 16, iceFloors: true, ice: 45, water: 5,
-            fractures: 20, rooms: ["iceRink", "iceBridge", "geode", "chimney"]
+            rock: "permafrost", beds: ["shale", "conglomerate"], fromRow: 319, caves: 22, caveSize: [25, 70], shafts: 20, iceFloors: true, ice: 45,
+            flooded: 0.45, icicles: 260, voids: { cracks: 10, chasms: 4, combs: 5, slices: 6, seams: 3 },
+            water: 6, sand: 8, crumbly: 65, rubble: 65, boulders: 70, fractures: 35, rooms: ["iceRink", "iceBridge", "icicleHall", "frozenLake", "crevasse", "geode", "chimney"]
         },
         {
-            rock: "tarstone", beds: ["shale", "sandrock"], fromRow: 383, caves: 10, caveSize: [20, 70], hot: 16, gas: 22, oil: 34,
-            fractures: 12, rooms: ["tarPit", "tarFurnace", "derrick", "furnace", "gasLarder"]
+            rock: "tarstone", beds: ["shale", "sandrock"], fromRow: 383, caves: 20, caveSize: [25, 75], shafts: 8, hot: 22, gas: 28, oil: 34,
+            voids: { cracks: 10, chasms: 3, combs: 8, slices: 4, seams: 4 },
+            crumbly: 70, rubble: 75, boulders: 80, fractures: 80, rooms: ["tarPit", "tarFurnace", "derrick", "furnace", "gasLarder"]
         },
         {
-            rock: "gneiss", beds: ["schist", "quartzite"], fromRow: 447, caves: 12, caveSize: [20, 70], fractures: 120, rubble: 30, boulders: 45,
-            crumbly: 16, rooms: ["crackedSpan", "rubbleGallery", "boulderShelf", "boulderRun", "lockbox"]
+            rock: "gneiss", beds: ["schist", "quartzite"], fromRow: 447, caves: 28, caveSize: [25, 75], shafts: 10, sand: 10, gas: 10,
+            voids: { cracks: 18, chasms: 4, combs: 5, slices: 10, seams: 2 },
+            crumbly: 80, rubble: 85, boulders: 100, fractures: 250, rooms: ["crackedSpan", "rubbleGallery", "boulderShelf", "boulderRun", "lockbox"]
         },
         {
-            rock: "darkstone", beds: ["quartzite", "conglomerate"], fromRow: 511, caves: 14, caveSize: [20, 80], lamp: 0.5, hot: 10, gas: 10, sand: 8,
-            fractures: 25, boulders: 15, rooms: ["lockbox", "geode", "firingRange", "clayTrap", "furnace"]
+            rock: "darkstone", beds: ["quartzite", "conglomerate"], fromRow: 511, caves: 17, caveSize: [25, 85], shafts: 12, lamp: 0.5, hot: 24,
+            voids: { cracks: 10, chasms: 2, combs: 5, slices: 5, seams: 3 },
+            gas: 24, sand: 16, water: 8, crumbly: 95, rubble: 95, boulders: 120, fractures: 120,
+            rooms: ["lockbox", "geode", "firingRange", "clayTrap", "furnace"]
         }
     ],
 
@@ -155,12 +170,31 @@ export const config = {
     liftPointerRows: 12,        // an arrow points to a station this many rows above or below
     lifts: [175, 260, 324, 388, 452, 516],
 
+    // Animals that dig near the robot. One may appear every `everyMs`, at least `near` and at most `far`
+    // cells off, up to `most` at a time; it is forgotten beyond `despawn`. `push` and `hop` are the speeds
+    // the robot is thrown at. Each kind lives between two rows, takes `stepMs` a cell, is `length` cells
+    // long, chews rock of up to `hits` and leaves after `life` cells. Those that do `damage` also bring
+    // the roof down every `collapseEvery` cells.
+    critters: {
+        everyMs: 3500, most: 1,
+        everyRows: 48,              // and no more than one in each such stretch of depth: three screens
+        near: 8, far: 14, despawn: 28, cooldownMs: 1200, push: 9, hop: 7,
+        kinds: [
+            { key: "worm", rows: [60, 260], stepMs: 420, length: 5, hits: 3, life: 45, damage: 0 },
+            { key: "mouse", rows: [110, 260], stepMs: 170, length: 2, hits: 4, life: 60, damage: 0 },
+            { key: "mole", rows: [150, 264], stepMs: 300, length: 2, hits: 4, life: 50, damage: 0 },
+            { key: "rockworm", rows: [265, 574], stepMs: 330, length: 8, hits: 11, life: 60, damage: 20, collapseEvery: 5 },
+            { key: "gnawer", rows: [310, 574], stepMs: 200, length: 3, hits: 11, life: 70, damage: 12, collapseEvery: 7 },
+            { key: "borer", rows: [390, 574], stepMs: 380, length: 3, hits: 11, life: 55, damage: 25, collapseEvery: 4 }
+        ]
+    },
+
     // Ids in world.rock are the position here plus one. Only the layers have rows.
     // Soft rocks are the ones a gas explosion breaks.
     rocks: [
-        { key: "soil", drawings: 8, name: "Soil", hits: 1, soft: true, fromRow: 1, toRow: 80, color: 0x8b5a2b },
-        { key: "sandstone", drawings: 8, name: "Sandstone", hits: 4, fromRow: 81, toRow: 170, color: 0xc2833e },
-        { key: "basalt", drawings: 8, name: "Basalt", hits: 11, fromRow: 171, toRow: 254, color: 0x49506a },
+        { key: "soil", drawings: 8, name: "Soil", hits: 1, soft: true, fromRow: 1, toRow: 90, color: 0x8b5a2b },
+        { key: "sandstone", drawings: 8, name: "Sandstone", hits: 4, fromRow: 91, toRow: 215, color: 0xc2833e },
+        { key: "basalt", drawings: 8, name: "Basalt", hits: 11, fromRow: 216, toRow: 254, color: 0x49506a },
         { key: "clay", drawings: 8, name: "Clay", hits: 2, soft: true, color: 0x8c5c38 },
         { key: "granite", drawings: 8, name: "Granite", hits: 7, color: 0x8a8a90 },
         { key: "rubble", name: "Rubble", hits: 1, soft: true, color: 0x8f8072 },
@@ -186,7 +220,9 @@ export const config = {
         { key: "shale", drawings: 8, name: "Shale", hits: 3, soft: true, color: 0x5a4a42 },
         { key: "conglomerate", drawings: 8, name: "Conglomerate", hits: 5, color: 0x7b6450 },
         { key: "quartzite", drawings: 8, name: "Quartzite", hits: 9, color: 0xb9a3a6 },
-        { key: "chalk", drawings: 8, name: "Chalk", hits: 2, soft: true, color: 0xd8d3c2 }
+        { key: "chalk", drawings: 8, name: "Chalk", hits: 2, soft: true, color: 0xd8d3c2 },
+        { key: "icicle", name: "Icicle", hits: 1, soft: true, color: 0xdff4ff },
+        { key: "thinice", name: "Thin ice", hits: 1, soft: true, color: 0x9fd4ee }
     ],
 
     // What the robot takes home. Minerals come in veins and are the daily bread; gems are rare finds.
@@ -218,45 +254,70 @@ export const config = {
             { rock: "conglomerate", count: 40, rows: [70, 210], halfWidth: [2, 6], halfHeight: [1, 3] },
             { rock: "schist", count: 56, rows: [120, 254], halfWidth: [3, 9], halfHeight: [1, 2] },
             { rock: "quartzite", count: 30, rows: [160, 254], halfWidth: [2, 5], halfHeight: [1, 2] },
-            { rock: "clay", count: 150, rows: [2, 130], halfWidth: [2, 5], halfHeight: [0, 1] },
+            { rock: "clay", count: 185, rows: [2, 200], halfWidth: [2, 5], halfHeight: [0, 1] },
             { rock: "packed", count: 56, rows: [4, 90], halfWidth: [1, 4], halfHeight: [0, 2] },
             { rock: "limestone", count: 52, rows: [56, 180], halfWidth: [3, 7], halfHeight: [0, 2] },
             { rock: "slate", count: 60, rows: [120, 254], halfWidth: [3, 8], halfHeight: [0, 1] }
         ],
+        // Each ground shows up in patches before it takes over, and after.
+        mix: [
+            { rock: "sandstone", count: 30, rows: [45, 90], halfWidth: [2, 6], halfHeight: [0, 2] },
+            { rock: "soil", count: 45, rows: [91, 160], halfWidth: [2, 6], halfHeight: [0, 2] },
+            { rock: "basalt", count: 45, rows: [150, 215], halfWidth: [2, 5], halfHeight: [0, 2] },
+            { rock: "sandstone", count: 30, rows: [216, 254], halfWidth: [2, 6], halfHeight: [0, 2] }
+        ],
         looseRows: [20, 80],
-        loosePatches: 56,
+        loosePatches: 26,
         crumblyRows: [12, 90],
-        crumblyPatches: 36,
-        slumps: 70,                 // pockets of clay that pours like sand, inside clay lenses
+        crumblyPatches: 16,
+        slumpFromRow: 62,
+        slumps: 55,                 // pockets of clay that pours like sand, inside clay lenses
         slumpSize: [3, 9],
         fractures: 200,             // patches of fractured rock, more of them the deeper you go
         fractureSize: [3, 10],
-        fractureFromRow: 16,
-        boulders: 80,               // set in the walls and ceilings of caves
-        boulderFromRow: 36,
+        fractureFromRow: 100,
+        boulders: 45,               // set in the walls and ceilings of caves
+        boulderFromRow: 120,
         graniteBoulders: 140,        // more of them the deeper you go
         graniteSize: [3, 12],
         graniteFromRow: 40,
+        // Sandstone and basalt get more of what falls: cracked earth buried in the rock, rubble in cave
+        // ceilings and boulders. The basalt also gets caves of its own.
+        lower: [
+            { rows: [105, 135], crumbly: 6, rubble: 14, boulders: 16 },
+            { rows: [136, 175], crumbly: 16, rubble: 30, boulders: 40 },
+            { rows: [176, 254], crumbly: 30, rubble: 50, boulders: 65, caves: 9, caveSize: [25, 70] }
+        ],
+        // Cracks, chasms, honeycombs, slices and seams (voids.js) between rows.
+        voids: [
+            { rows: [150, 175], cracks: 4, combs: 4, slices: 2, seams: 2 },
+            { rows: [182, 250], cracks: 7, chasms: 1, combs: 4, slices: 4, seams: 3 }
+        ],
         gemCluster: [1, 2],
         veinCluster: [3, 8],
         caveGemBias: 2,             // gems are this many times likelier next to cave air
+        screenCells: 300,           // a screen, when counting them
         screensPerFind: 10,         // at most one curio, and one person, for this many screens of map
         pockets: 60,                // closed sand and water pockets, about half each
         pocketSize: [4, 15],
         oilPockets: 36,             // petroleum: it goes up when it meets hot rock
-        oilFromRow: 100,
-        sandFromRow: 20,
-        waterFromRow: 30,
+        oilFromRow: 200,
+        sandFromRow: 60,
+        waterFromRow: 110,
         baseClearance: 5,           // no hazard or pocket this close to the base
-        chambers: [60, 80],
+        chambers: [45, 60],
         chamberSize: [20, 150],
-        shafts: [12, 16],
+        shafts: [9, 12],
         firstCaveRows: [8, 14],
-        deepDropFromRow: 92,        // above it, no open drop is deeper than the starting safe fall
-        iceRows: [50, 180],
-        gasFromRow: 92,
+        rubbleFromRow: 90,          // no cobbles overhead above it
+        rampRows: 130,              // a danger is sparse where it starts, and at full strength this far down
+        calmAbove: 100,             // caves are no bigger than calmSize above it, then grow with depth
+        calmSize: 40,
+        deepDropFromRow: 165,        // above it, no open drop is deeper than the starting safe fall
+        iceRows: [150, 230],
+        gasFromRow: 140,
         gasSeams: 50,
-        hotFromRow: 190,
+        hotFromRow: 215,
         hotPatches: 40,
         vaults: [8, 12],
         vaultRows: [200, 250],
@@ -267,7 +328,7 @@ export const config = {
     places: {
         cellsPerPlace: 600,     // the density aimed for
         bandRows: 16,
-        fromRow: 20,            // none above
+        fromRow: 60,            // none above
         ahead: 30               // rows below the robot laid in advance, further than it can see
     },
 

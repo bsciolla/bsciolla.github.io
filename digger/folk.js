@@ -3,7 +3,7 @@
 // plus one. Saves hold ids: add at the end. Pure logic: hud.js shows the talk.
 import { config } from "./config.js";
 import { EMPTY, PLAIN, ROCK, cellIndex, isGranular, isInside, isSolid } from "./world.js";
-import { stats } from "./robot.js";
+import { placeTeleporter, stats } from "./robot.js";
 import { drawOne, rowWithin, slices } from "./finds.js";
 
 const meet = (fromRow, toRow) => (name, icon, mood, lines, gift) => ({ name, icon, mood, lines, gift, fromRow, toRow });
@@ -15,209 +15,207 @@ const deep = meet(171, 574);
 export const FOLK = [
     top("Nigel, a mouse", "🐭", "english", [
         "Oh! Sorry. Didn't see you there.",
-        "No, no, my fault. I was standing where you were about to drill.",
-        "Sorry.",
-        "...Sorry for saying sorry so much."], { money: 10 }),
+        "My fault entirely. I was standing where you were about to drill.",
+        "Do take this. For nearly killing me."], { money: 10 }),
     top("Doris, retired canary", "🐤", "touching", [
-        "Forty years I sang down here, so the lads would know the air was good.",
-        "They've all gone up now. I still sing. Habit, I suppose.",
-        "You'll listen, won't you? Just the once."], { kit: 1 }),
+        "Forty years I sang down here, so the lads knew the air was good.",
+        "Never a thank you. They just didn't die, which is the same thing.",
+        "I still do the six o'clock. Stay for it?"], { kit: 1 }),
     top("Colin", "🐛", "funny", [
         "I'm not a worm. I'm a very short snake with excellent posture.",
-        "...All right. I'm a worm.",
-        "Don't tell my mother."], { money: 12 }),
+        "Mum's a worm. Dad's a worm. It skipped a generation."], { money: 12 }),
     top("A polite hedgehog", "🦔", "english", [
         "Lovely weather we're having.",
-        "We're sixty feet underground. I can't see any weather.",
-        "No. But one must say something, mustn't one?"], { money: 15 }),
+        "I haven't been up since March, of course. But one must start somewhere.",
+        "Nice again, I expect. Or not."], { money: 15 }),
     top("Gary, Health & Safety", "👷", "funny", [
-        "Have you filled in the form for Drilling Near Hedgehogs?",
-        "No? Right. I'll fill one in for you.",
-        "Name: robot. Hazard: everything. Signed: me. Off you pop."], { ladder: 1 }),
+        "Stop. Has this hole had a risk assessment?",
+        "Risk: hole. Likelihood: you're in it. Severity: we'll see.",
+        "Take a ladder. The ladder is also a risk."], { ladder: 1 }),
     top("Little Pip", "👶", "touching", [
-        "I made you a drawing. It's you. You're very tall in it.",
-        "I gave you arms, so you can hug people.",
-        "You can keep the arms."], { money: 5 }),
+        "I drew you. You're very tall in it, because you are.",
+        "You haven't got arms, so I did you two.",
+        "They're for hugging. For when you find someone."], { money: 5 }),
     top("Brenda's ghost", "👻", "funny", [
         "Woooooo.",
-        "...Sorry, was that too much? I've been practising.",
-        "Only I did it at my own funeral and nobody noticed."]),
+        "...No? I only died on Thursday. I'm still on the leaflet.",
+        "\"Pass through something\", it says. I got stuck in a wardrobe."]),
     top("The snail courier", "🐌", "surprising", [
-        "Parcel for a robot. Sign here, please.",
-        "It was posted in 1932. I've been on my way.",
-        "Don't look at me like that. There was a lot of gravel."], { charge: 1 }),
+        "Parcel for a robot. Sign here.",
+        "Posted 1932. Don't. I know. There was gravel.",
+        "It says URGENT, which I felt was a bit personal."], { charge: 1 }),
     top("Reginald", "🐸", "english", [
         "I was a prince, you know.",
-        "Then a witch turned me into a frog, and frankly it's been a relief.",
-        "No more opening village fêtes."], { money: 20 }),
+        "A witch made me a frog. Bliss. Nobody asks a frog to open a leisure centre.",
+        "If a princess asks, I was never here."], { money: 20 }),
     top("Two ants", "🐜", "funny", [
         "We're unionising.",
-        "There are two of us.",
-        "That's a hundred percent turnout."]),
+        "Two of us. Full turnout. The vote was one all.",
+        "Talks are going badly."]),
     top("Maureen, tea lady", "👵", "touching", [
         "Cup of tea, love? You look like you've been through the wars.",
-        "My Harold was a miner. Two sugars, he took.",
-        "I still make it with two. Silly, really. Here, you have his."], { hull: 40 }),
+        "My Harold was a miner. Two sugars. I still put two in, and nobody to drink it.",
+        "Go on. You have his."], { hull: 40 }),
     top("Cuthbert, a tourist", "🕵️", "funny", [
-        "Excuse me, is this the way to the gift shop?",
-        "I've been following the signs since Tuesday.",
-        "There are no signs. I see that now."], { money: 30 }),
+        "Excuse me, is this the gift shop?",
+        "The brochure said \"a hidden gem\". I've been looking since Tuesday.",
+        "Here. Best guide I've had. Also the only."], { money: 30 }),
     top("A very small dragon", "🦎", "surprising", [
         "FEAR ME.",
-        "...Well. Fear me a bit.",
-        "Fine. Take this gold, just look a little bit frightened."], { money: 40 }),
+        "...A bit. Fear me a bit.",
+        "Look, I'll pay. Just back away slowly, and tell people."], { money: 40 }),
     top("Old Stanley", "👴", "touching", [
-        "I buried my medals down here. Didn't want to look at them.",
-        "Funny thing: I came back to make sure they were all right.",
-        "They are. So am I, now. Thanks for stopping."], { money: 35 }),
+        "I buried my medals down here. Didn't want them in the house.",
+        "Came to check on them. Daft. They're medals. They're fine.",
+        "Turns out I was checking on me. Also fine. Thanks for stopping."], { money: 35 }),
 
     clay("Kevin", "🦇", "funny", [
         "I'm nocturnal.",
-        "Is it night? I can't tell.",
-        "I've been asleep since I got here. Possibly a fortnight."], { money: 25 }),
+        "Down here, that's a full-time job.",
+        "Is that a headlamp? Is it morning? Oh, thank God."], { money: 25 }),
     clay("Professor Shelby", "🐢", "surprising", [
         "What is depth, if not height that has given up?",
-        "I've been thinking about that for ninety years.",
-        "Do not steal it."], { money: 45 }),
+        "I have been working on that for ninety years.",
+        "The second sentence is coming along."], { money: 45 }),
     clay("Janet from Accounts", "👩", "english", [
         "Do you have a receipt for that drill?",
-        "Only I can't reimburse anything without a receipt.",
-        "...Oh, go on. Petty cash. Don't tell Geoff."], { money: 60 }),
+        "And for the hole? Someone must sign off the hole.",
+        "...Oh, go on. \"Sundries\". Don't tell Geoff."], { money: 60 }),
     clay("A goblin with manners", "👺", "english", [
-        "I'm supposed to rob you.",
-        "But you've wiped your wheels so nicely.",
-        "Could I interest you in a ladder instead?"], { ladder: 1 }),
+        "I'm meant to rob you. Would now suit?",
+        "Only you've wiped your wheels, which rather spoils it.",
+        "Have a ladder. I robbed someone for it earlier."], { ladder: 1 }),
     clay("Clive", "🦀", "surprising", [
         "I've walked sideways for eleven miles to meet you.",
-        "I have no idea why.",
-        "Do you? ...No. Shame."], { money: 33 }),
+        "Well, to meet something. I can't see where I'm going.",
+        "You'll do."], { money: 33 }),
     clay("Hester, hedge witch", "🧙", "touching", [
         "Your battery's low. Your heart's fine.",
-        "I checked both. Don't be alarmed.",
-        "Take this. It's only nettles and duct tape."], { kit: 1 }),
+        "I checked both. People only lie about one.",
+        "Take this. Nettles and duct tape. Mends most things, bar grief."], { kit: 1 }),
     clay("Sir Brimley, on guard", "💂", "english", [
-        "I have been guarding this rock for the Crown since 1815.",
-        "Nobody has told me to stop.",
-        "Do you suppose the war's over? ...Which one? Ah."], { money: 50 }),
+        "I have guarded this rock for the Crown since 1815.",
+        "Nobody has attacked it. I count that a win.",
+        "Is the war over? ...Which one. Ah."], { money: 50 }),
     clay("The echo", "🗣️", "surprising", [
         "HELLO?",
         "...hello?",
-        "No, I'm not your echo. I repeat things because I'm lonely.",
-        "...lonely."], { money: 30 }),
+        "I'm not your echo. I'm somebody else's. They left without me.",
+        "...without me."], { money: 30 }),
     clay("Tilly", "🕷️", "touching", [
-        "I spin webs that nobody walks into.",
-        "It's a very clean web. Very strong.",
-        "If you'd break it, just a little, I'd feel useful."], { money: 25 }),
+        "I spin webs nobody walks into. No flies down here.",
+        "It's a good web. I've had time.",
+        "Would you break a corner? I'd like something to mend."], { money: 25 }),
     clay("Dave", "🧟", "funny", [
         "Braaaains.",
-        "Sorry, sorry. Old habit. I'm vegan now.",
+        "Sorry. Force of habit. I'm vegan now.",
         "Braaaaassicas."], { kit: 1 }),
     clay("Postman Reg", "📯", "surprising", [
-        "Letter for you. From your factory.",
-        "\"We miss you. The other robots say hello. Please wipe your feet.\"",
-        "They paid the postage, too. Look."], { money: 70 }),
+        "Letter for you. From the factory.",
+        "\"We miss you. Unit 7 has your bay now. It isn't the same. Wipe your feet.\"",
+        "Back pay enclosed. Sixty years late. That's the post."], { money: 70 }),
     clay("A badger", "🦡", "english", [
         "This is my third favourite tunnel.",
         "You've put a hole in it.",
-        "It's now my first favourite. Ventilation!"], { money: 40 }),
+        "...Second favourite. It wanted a window."], { money: 40 }),
     clay("The miner's daughter", "👧", "touching", [
-        "My dad said if I sang down here, he'd hear me.",
-        "He retired to Skegness. He's fine.",
-        "He just can't hear very well any more. Will you tell him I tried?"], { money: 55 }),
+        "Dad said if I sang down here, he'd hear me anywhere.",
+        "He's in Skegness. He's fine. He just doesn't pick up.",
+        "If you get to the top, ring him? Say it's about the singing."], { money: 55 }),
 
     stone("Barnaby, gas inspector", "👨‍🔬", "funny", [
-        "This is all gas shale.",
-        "I'm smoking a pipe. It's not lit. It's never lit. I'm not an idiot.",
-        "Do you have a light?"], { charge: 1 }),
+        "This is all gas shale. One spark and we're a crater.",
+        "The pipe? Never lit. Thirty years. I'm not an idiot.",
+        "...You haven't got a light, have you?"], { charge: 1 }),
     stone("Mildred, a moth", "🦋", "touching", [
         "I've never seen the sun.",
         "Is it as nice as your headlamp?",
-        "Don't answer. I'd like to keep my opinion."], { money: 60 }),
+        "Don't tell me. I've just decided it isn't."], { money: 60 }),
     stone("The gnome committee", "🧝", "english", [
-        "Item one: a robot. All in favour?",
-        "Item two: has anyone brought biscuits?",
-        "Motion carried. Item one is postponed."], { money: 80 }),
+        "Item one: a robot in the wall. All in favour?",
+        "Item two: biscuits. Feelings run high on biscuits.",
+        "Item one deferred. Minuted: we never saw you."], { money: 80 }),
     stone("Keith", "💀", "funny", [
-        "I'm not dead. I've just lost a lot of weight.",
-        "Very quickly.",
-        "Some would say alarmingly."], { money: 66 }),
+        "I'm not dead. I've lost weight.",
+        "All of it, admittedly.",
+        "The doctor said \"lose a few pounds\". I'm competitive."], { money: 66 }),
     stone("Gertrude, librarian", "🦉", "surprising", [
         "SHHHH.",
-        "You're in the Silent Section.",
-        "Your drill is overdue. By about forty decibels."], { money: 90 }),
+        "This is a library. You've drilled through Geology. Apt, I grant you.",
+        "Kindly do it in Periodicals."], { money: 90 }),
     stone("The knitting octopus", "🐙", "touching", [
         "Eight arms, and nobody to knit for.",
-        "Here. It's a sleeve. Just the one.",
-        "For your drill. So it isn't cold at night."], { hull: 30 }),
+        "So I made you a sleeve. Just the one. I didn't like to guess.",
+        "For the drill. So it isn't cold at night."], { hull: 30 }),
     stone("Percy, apologiser", "🙇", "english", [
-        "I'm terribly sorry to interrupt your drilling.",
-        "I'm also sorry about the rock. It was in your way.",
+        "So sorry to interrupt your drilling.",
+        "And about the rock. Three hundred million years in everyone's way, and not a word.",
         "On behalf of geology: apologies."], { money: 75 }),
     stone("Rosalind, a mermaid", "🧜", "surprising", [
-        "Wrong cave, isn't it?",
-        "I took a left at the Atlantic.",
-        "If you find a puddle, I'd be ever so grateful."], { money: 95 }),
+        "Don't say it. I know it's a cave.",
+        "I followed a whelk. Never follow a whelk.",
+        "If you pass a puddle, say I'm coming."], { money: 95 }),
     stone("Ines, astronaut", "👩‍🚀", "surprising", [
-        "What year is it? ...Oh. Oh dear.",
-        "I've dug the wrong way for the Moon.",
-        "Keep this. It'll be worth something in 3020."], { money: 150 }),
+        "Mission control, I have reached the... oh.",
+        "Which way up was the rocket? No, don't tell me.",
+        "Take this. Moon rock. Well. Rock."], { money: 150 }),
     stone("Auntie Vi", "🧓", "touching", [
         "You remind me of someone.",
-        "He was also very yellow, and didn't say much.",
-        "He was a canary. I loved him very much."], { kit: 1 }),
+        "Yellow. Quiet. First to notice when something was wrong.",
+        "A canary. Best friend I had. Mind how you go."], { kit: 1 }),
     stone("A grumpy rock", "😒", "funny", [
         "Don't.",
-        "I know that look. Everyone wants to drill me.",
-        "I'm a rock with FEELINGS, mate."]),
+        "Four hundred million years, no visitors. Then one comes with a drill.",
+        "Go round. Nobody ever thinks of round."]),
     stone("Lord Ashdown", "🤵", "english", [
-        "This is private land, you know.",
-        "All of it. Down to the middle of the Earth.",
-        "You may pass. Touch nothing. Well, touch a few things."], { money: 120 }),
+        "This is private land.",
+        "All of it. Down to the middle of the Earth, where it meets Lord Pemberton's.",
+        "You may pass. Touch nothing. Well. Not much."], { money: 120 }),
     stone("A robot like you", "🤖", "touching", [
         "I was the model before you.",
-        "They said I had too many feelings.",
-        "Go carefully. Go all the way down. I didn't."], { money: 100 }),
+        "They said I stopped too often. To look at things.",
+        "Go all the way down. But do stop. They were wrong."], { money: 100 }),
 
     deep("The Devil's intern", "😈", "funny", [
         "Welcome to Hell.",
-        "Well, the lobby. The boss is on a break.",
-        "Please take a ticket."], { money: 130 }),
+        "Well, reception. He's in a meeting. It's all meetings. That was the clue.",
+        "Take a ticket."], { money: 130 }),
     deep("A phoenix chick", "🐥", "surprising", [
         "I've hatched six times today.",
-        "Hot rock, you see.",
-        "If I burst into flames, don't make a thing of it."], { money: 140 }),
+        "Hot rock. I get comfy, then I'm an egg again.",
+        "If I go up, carry on. I'll catch the end next time."], { money: 140 }),
     deep("A retired ogre", "👹", "english", [
         "I used to be fearsome.",
-        "Now I do crosswords.",
-        "Seven letters, \"deep and unwelcoming\"? ...\"Tuesday\" won't fit."], { money: 200 }),
+        "Now it's crosswords. Seven letters, \"deep and unwelcoming\".",
+        "I've put \"Tuesday\". Wrong, but I stand by it."], { money: 200 }),
     deep("Grandad Rex", "🦖", "touching", [
         "Last of my lot, me.",
-        "Meteor. Dreadful business.",
-        "Sixty-five million years, and you're the first to ask how I've been."], { money: 250 }),
+        "Meteor. I don't like to go on about it.",
+        "Sixty-five million years, and you're the first to stop."], { money: 250 }),
     deep("The obsidian monk", "🧘", "surprising", [
-        "I have meditated here since the Tudors.",
-        "I have reached the answer.",
-        "It is: \"bring a ladder\"."], { ladder: 1 }),
+        "I have sat in silence since the Tudors.",
+        "At last I have the answer.",
+        "It is: \"bring a ladder\". I'd hoped for more, too."], { ladder: 1 }),
     deep("The genie of the tin", "🧞", "funny", [
         "THREE WISHES!",
-        "Terms apply. No extra wishes, no sunlight, no Wi-Fi.",
-        "Fine. Have some money."], { money: 300 }),
+        "No love, no extra wishes, nothing needing planning permission.",
+        "Look, just take the money. Everyone does."], { money: 300 }),
     deep("Dr Voss, geologist", "👩‍🔬", "english", [
-        "Fascinating. Basalt.",
-        "I've been saying that for eleven years.",
-        "It's still basalt. I'm starting to think it always will be."], { charge: 1 }),
+        "Fascinating. Rock.",
+        "My first field note, eleven years ago. Also my latest.",
+        "The committee wants \"more\". There isn't more. It's rock."], { charge: 1 }),
     deep("Little Glow", "🧚", "touching", [
         "I'm the light at the end of the tunnel.",
-        "Somebody's got to do it.",
+        "Most people turn back before they see me.",
         "I'm only small, but I've never once gone out."], { hull: 100 }),
     deep("The kraken's cousin", "🦑", "surprising", [
-        "You're my first visitor since the Jurassic.",
-        "I've kept the kettle warm.",
-        "Shall we?"], { plateau: 1 }),
+        "My first visitor since the Jurassic.",
+        "I've kept the kettle on. The tea will be strong.",
+        "Sit anywhere. Not there. That's me."], { plateau: 1 }),
     deep("The last man down", "🧔", "touching", [
-        "You made it to the bottom.",
-        "There's nothing here. Just me and a very good chair.",
-        "Sit down a minute. You've earned it."], { money: 500 })
+        "So you made it to the bottom.",
+        "There's nothing here. I checked. Just me and a very good chair.",
+        "Sit down a minute. That's all the bottom is for."], { money: 500 })
 ];
 
 export const folkAt = (world, index) => FOLK[world.folk[index] - 1];
@@ -329,19 +327,40 @@ export function farewell(robot, world, index) {
 
 // The talk on screen: whom, and how far through.
 export function createTalk() {
-    return { index: null, line: 0 };
+    // Or a curio being looked at, by id, or the question whether to do away with a teleporter.
+    return { index: null, line: 0, find: null, replace: false };
 }
 
-export const talking = talk => talk.index !== null;
+export const talking = talk => talk.index !== null || talk.find !== null || talk.replace;
 
 export function greet(talk, index) {
     talk.index = index;
     talk.line = 0;
 }
 
+export function askReplace(talk) {
+    talk.replace = true;
+}
+
+export function showFind(talk, id) {
+    talk.find = id;
+}
+
 // Handles a KeyboardEvent.key while someone talks: Enter and Space go on, Escape leaves.
 export function talkKey(talk, robot, world, key) {
+    // Only Y says yes: anything that would turn a page says no.
+    if (talk.replace) {
+        const yes = key.toLowerCase() === "y";
+        if (!yes && !["n", "Enter", " ", "Escape"].includes(key === "N" ? "n" : key)) return false;
+        talk.replace = false;
+        if (yes) placeTeleporter(robot, world, true);
+        return true;
+    }
     if (!talking(talk) || key !== "Enter" && key !== " " && key !== "Escape") return false;
+    if (talk.find !== null) {
+        talk.find = null;
+        return true;
+    }
     const last = folkAt(world, talk.index).lines.length - 1;
     if (key === "Escape" || talk.line >= last) {
         farewell(robot, world, talk.index);

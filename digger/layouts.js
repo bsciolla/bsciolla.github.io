@@ -4,272 +4,377 @@
 //   #  rock of the layer     .  open air           $  gem in the rock     *  a curio     @  someone
 //   B  boulder    R  rubble     L  loose earth    C  cracked earth    F  fractured rock
 //   G  gas shale  H  hot rock   I  ice            O  obsidian
+//   X  icicle     T  thin ice   K  chalk blocks    Q  quartzite    Y  slate
+//   =  a plateau  -  the ground as it was, so that no room need be a box
 //   S  sand       W  water      M  clay that pours     P  petroleum
 //
-// `rows` are where the top of the plan may go. Each plan is walled in by its own edges.
+// `rows` are where the top of the plan may go. A liquid or sand is walled in by the plan itself.
 import { config } from "./config.js";
-import { EMPTY, FLOOR, OIL, ROCK, SAND, SLUMP, WATER, cellIndex, isInside, PLAIN as plain, mineAt } from "./world.js";
+import { EMPTY, FLOOR, OIL, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isInside, PLAIN as plain, mineAt, ramp } from "./world.js";
 import { createRng } from "./rng.js";
 
 export const LAYOUTS = [
     {
-        // Boulders sit on the steps: drill beside one and it comes rolling down at you.
-        key: "boulderRun", name: "The Boulder Run", rows: [92, 120], plan: [
-            "##############",
-            "#B...........#",
-            "##.B.........#",
-            "####..B......#",
-            "#######.B....#",
-            "#########.@.*#",
-            "##########$$##"
+        // Ramps down a long gallery, boulders waiting on each: drill beside one and it chases you to the pit.
+        key: "boulderRun", name: "The Boulder Run", rows: [130, 150], plan: [
+            "--QQ------------",
+            "-#B..#----------",
+            "-##....##-------",
+            "--###B....##----",
+            "---####.....##--",
+            "----K###B.....##",
+            "----K-###.....@#",
+            "----K--##..*#.##",
+            "----K---##$$#.#-",
+            "---------####.#-"
         ]
     },
     {
-        // A ceiling of cobbles over a walkway: stroll under it and it comes down. Sprint.
-        key: "rubbleGallery", name: "The Rubble Gallery", rows: [56, 88], plan: [
-            "#############",
-            "##RRRRRRRRR##",
-            "#...........#",
-            "#.*...$$..@.#",
-            "#############"
+        // A vaulted arcade under loose cobbles, over broken floors: sprint, and mind the holes.
+        key: "rubbleGallery", name: "The Rubble Gallery", rows: [115, 145], plan: [
+            "----#RRRR#------",
+            "--#RR....RR#----",
+            "-#R........R##--",
+            "#.....K.....K.R#",
+            "#..*..K..@..K..#",
+            "####.###.#$$K.##",
+            "--#..#--#####.#-",
+            "--#$$#------#$#-",
+            "--####------###-"
         ]
     },
     {
-        // A hopper of sand over a room: drill the floor of the hopper and the room fills up.
-        key: "sandHopper", name: "The Sand Hopper", rows: [80, 104], plan: [
-            "###########",
-            "#SSSSSSSSS#",
-            "#SSSSSSSSS#",
-            "###########",
-            "#.........#",
-            "#.$..*..$.#",
-            "###########"
+        // An hourglass: pull the plug and the top bulb buries the bottom one, gems and all.
+        key: "sandHopper", name: "The Sand Hopper", rows: [110, 135], plan: [
+            "--KKKKKKKKK--",
+            "--KSSSSSSSK--",
+            "---KSSSSSK---",
+            "----KSSSK----",
+            "-----KCK-----",
+            "----K...K----",
+            "---K.....K---",
+            "--K.$.*.$.K--",
+            "--KKKKKKKKK--"
         ]
     },
     {
-        // A tank over a treasury: breach it and the water washes your haul away.
+        // An aqueduct on pillars over a treasury: one hole in its bed and everything below floods.
         key: "cistern", name: "The Cistern", rows: [112, 140], plan: [
-            "###########",
-            "#WWWWWWWWW#",
-            "#WWWWWWWWW#",
-            "###########",
-            "#.........#",
-            "#$$..@..$$#",
-            "###########"
+            "YY-----------YY",
+            "Y#WWWWWWWWWWW#Y",
+            "Y#############Y",
+            "..Y...Y...Y....",
+            "..Y...Y...Y....",
+            "..Y.*.Y@..Y...-",
+            "#.Y###Y###Y##.-",
+            "#$$$--------$$#",
+            "---------------"
         ]
     },
     {
-        // Gems boxed in gas shale. Drill in and it hurts; a charge from a distance does not.
-        key: "gasLarder", name: "The Gas Larder", rows: [128, 160], plan: [
-            "#########",
-            "#GGGGGGG#",
-            "#G$$#$$G#",
-            "#G$.*.$G#",
-            "#GGGGGGG#",
-            "#########"
+        // Honeycomb cells of gems sealed in shale: one blast opens the next.
+        key: "gasLarder", name: "The Gas Larder", rows: [150, 175], plan: [
+            "---GGG---GGG---",
+            "--G$$$G-G$$$G--",
+            "--G$.$GGG$.$G--",
+            "---GGG.*.GGG---",
+            "--G$.$G#G$.$G--",
+            "--G$$$G-G$$$G--",
+            "---GGG---GGG---"
         ]
     },
     {
-        // A long sheet of ice that ends in a ledge, under a ceiling that would rather not be there.
-        key: "iceRink", name: "The Ice Rink", rows: [144, 168], plan: [
-            "####RRRR#######",
-            "#.............#",
-            "#IIIIIIIII....#",
-            "#########.....#",
-            "#########.....#",
-            "#########.@.*.#",
+        // A long frozen run under icicles that ends over a drop, with a ledge to catch if you brake late.
+        key: "iceRink", name: "The Ice Rink", rows: [322, 370], plan: [
+            "--XXXXXXXXXXXXX--",
+            "-#.............#-",
+            "#...............#",
+            "#IIIIIIIIIII....#",
+            "###########.....-",
+            "-#########..##..-",
+            "--------##......#",
+            "--------#.*..@..#",
+            "--------###$$####"
+        ]
+    },
+    {
+        // Two crossing flights of loose earth over one another: take a step, lose the one above.
+        key: "looseStairs", name: "The Loose Stairs", rows: [62, 90], plan: [
+            "--##.......##--",
+            "-#...........#-",
+            "#LL.........LL#",
+            "#..LL.....LL..#",
+            "#....LL.LL....#",
+            "#......L......#",
+            "#....LL.LL....#",
+            "#..LL.....LL..#",
+            "#LL...*@....LL#",
+            "####$$####$$###"
+        ]
+    },
+    {
+        // A broken viaduct over black water, its piers wide apart: drill near a deck and it goes.
+        key: "crackedSpan", name: "The Cracked Span", rows: [185, 200], plan: [
+            "---------------------",
+            "....*...........@....",
+            "FFFFF..FFFFFF..FFFFF$",
+            "#Y.......#Y.......#Y#",
+            "-Y........Y........Y-",
+            "-Y........Y........Y-",
+            "-Y$.......Y......$$Y-",
+            "#YWWWWWWWWYWWWWWWWWY#",
+            "-###################-"
+        ]
+    },
+    {
+        // Basalt stepping pillars over glowing floor, a water tank hanging above: boil or cross.
+        key: "furnace", name: "The Furnace", rows: [225, 245], plan: [
+            "---OWWWWWWWO---",
+            "---OWWWWWWWO---",
+            "----OOO#OOO----",
+            "--.............",
+            "-.......*....@.",
+            "#..Q...QQ..QQQ#",
+            "#..Q.$.Q.$.Q..#",
+            "#HHQHHHQHHHQHH#",
             "###############"
         ]
     },
     {
-        // A staircase of loose earth: walk underneath and it is no longer a staircase.
-        key: "looseStairs", name: "The Loose Stairs", rows: [22, 40], plan: [
-            "##########",
-            "#.....*..#",
-            "#.....####",
-            "#...LL...#",
-            "#.LL.....#",
-            "#L.....@.#",
-            "##########"
-        ]
-    },
-    {
-        // A cracked bridge over a flooded drop: drill near it and it lets go. Bring a plateau.
-        key: "crackedSpan", name: "The Cracked Span", rows: [160, 184], plan: [
-            "##############",
-            "#..........$$#",
-            "#..........*@#",
-            "#FFFFFFFFFF###",
-            "#..........###",
-            "#..........###",
-            "#..........$$#",
-            "#WWWWWWWWWW###",
-            "##############"
-        ]
-    },
-    {
-        // Glowing floor with stepping gaps, under a water tank. Guess what water does to hot rock.
-        key: "furnace", name: "The Furnace", rows: [192, 232], plan: [
-            "###########",
-            "#WWWWWWWWW#",
-            "###########",
-            "#.........#",
-            "#.*..$$@..#",
-            "#HHH.HHH.H#",
-            "###########"
-        ]
-    },
-    {
-        // Ten cells straight up to the loot: claws, a jetpack, a ladder or a lot of patience.
+        // Offset ledges up a crooked flue: wall jumps, a jetpack, or ladders, and a long way down.
         key: "chimney", name: "The Chimney", rows: [172, 204], plan: [
-            "######",
-            "#.*$$#",
-            "#.####",
-            "#.####",
-            "#.####",
-            "#.####",
-            "#.####",
-            "#.####",
-            "#.####",
-            "#.####",
-            "#..@.#",
-            "######"
+            "--Q.*$$Q--",
+            "--Q.####Q-",
+            "--Q#...Q--",
+            "---Q...Q--",
+            "---Q..#Q--",
+            "--Q...Q---",
+            "--Q#..Q---",
+            "---Q...Q--",
+            "---Q..#Q--",
+            "--Q...Q---",
+            "--Q#..Q---",
+            "--Q..@.Q--",
+            "--########"
         ]
     },
     {
-        // Pouring clay held up by one cracked patch of floor.
-        key: "clayTrap", name: "The Clay Trap", rows: [40, 72], plan: [
-            "###########",
-            "#MMMMMMMMM#",
-            "#MMMMMMMMM#",
-            "#####C#####",
-            "#.........#",
-            "#.$.*.*.$.#",
-            "###########"
+        // A tilted funnel of wet clay over three chambers, each held by its own cracked plug.
+        key: "clayTrap", name: "The Clay Trap", rows: [105, 140], plan: [
+            "MMMMMMMMMMMMMMM",
+            "#MMMMM#MMMMMMM#",
+            "##MMM###MMMMM##",
+            "###C#####CCC###",
+            "#...#--#......#",
+            "#.*.#--#..*...#",
+            "#.$.####..#..$#",
+            "##..........###",
+            "-#####$$#####--"
         ]
     },
     {
-        // A strongbox no drill or charge gets through, except for its one gassy plug.
-        key: "lockbox", name: "The Obsidian Lockbox", rows: [208, 234], plan: [
-            "#########",
-            "#OOOOOOO#",
-            "#O..*..O#",
-            "#O$$#$$O#",
-            "#OOOGOOO#",
-            "#########"
+        // A black diamond-shaped vault hung over a pit, open only at its gassy keel.
+        key: "lockbox", name: "The Obsidian Lockbox", rows: [225, 240], plan: [
+            "-----OOO------",
+            "---OO.*.OO----",
+            "--O...#...O---",
+            "-O$$..#..$$O--",
+            "--OO..#..OO---",
+            "----OOGOO-----",
+            "--...........-",
+            "-.............",
+            "--###$$$###---"
         ]
     },
     {
-        key: "tarPit", name: "The Tar Pit", rows: [104, 150], plan: [
-            "###########",
-            "#..$...$..#",
-            "#.#######.#",
-            "#PPPPPPPPP#",
-            "###########"
+        // Sunken pools between crooked stepping stones: one spark from a charge and it all burns.
+        key: "tarPit", name: "The Tar Pit", rows: [202, 215], plan: [
+            "----.........----",
+            "--.....@.......--",
+            "-..$...#......$.-",
+            "..##...##...##...",
+            ".#PP#.#PP#.#PP#.-",
+            "#PPPP#PPPP#PPPP#-",
+            "-#PP#-#PP#$#PP#--",
+            "--##---##---##---"
         ]
     },
     {
-        key: "tarFurnace", name: "The Tar Furnace", rows: [192, 232], plan: [
-            "###########",
-            "#PPPPPPPPP#",
-            "####C######",
-            "#.........#",
-            "#.*..$$...#",
-            "#HHH###HHH#",
-            "###########"
+        // Petroleum in a cracked belly over hot plates: break the seal and run.
+        key: "tarFurnace", name: "The Tar Furnace", rows: [230, 245], plan: [
+            "----#PPPPP#-----",
+            "--##PPPPPPP##---",
+            "--#PPPPPPPPP#---",
+            "---####C####----",
+            "--.............-",
+            "#..*.......$$..#",
+            "#..Q..QQQ......#",
+            "#HHH..QQQ..HHH.#",
+            "################"
         ]
     },
     {
-        key: "firingRange", name: "The Firing Range", rows: [24, 90], plan: [
-            "##############",
-            "#..........$$#",
-            "#..........$$#",
-            "#*.........###",
-            "####......####",
-            "####SSSSSS####",
-            "##############"
+        // Butts, baffles and a sand trap: an old practice tunnel with the prizes at the far end.
+        key: "firingRange", name: "The Firing Range", rows: [95, 130], plan: [
+            "----------------------",
+            "..K.....K.....K..$$#--",
+            "..K..#..K..#..K..$$#--",
+            "*....#.....#.....###--",
+            "###..K..#..K..#.####--",
+            "--#SSS..#SSS..#SS#----",
+            "--####################"
         ]
     },
     {
-        key: "geode", name: "The Geode", rows: [40, 230], plan: [
-            "#########",
-            "##$$$$$##",
-            "#$.....$#",
-            "#$..*..$#",
-            "##$$$$$##",
-            "#########"
+        // A round stone egg, hollow, its lining all gems.
+        key: "geode", name: "The Geode", rows: [70, 230], plan: [
+            "-----QQQQ-----",
+            "---QQ$$$$QQ---",
+            "--Q$$....$$Q--",
+            "-Q$$......$$Q-",
+            "-Q$...##...$Q-",
+            "-Q$$.*##..$$Q-",
+            "--Q$$$..$$$Q--",
+            "---QQ$$$$QQ---",
+            "-----QQQQ-----"
         ]
     },
     {
-        key: "sunkenHall", name: "The Sunken Hall", rows: [72, 200], plan: [
-            "############",
-            "#FFFFFFFFFF#",
-            "#FFFFFFFFFF#",
-            "#..........#",
-            "#..........#",
-            "#.$..@...$.#",
-            "############"
+        // A drowned colonnade under a ceiling of cracked slabs: knock a pillar and see.
+        key: "sunkenHall", name: "The Sunken Hall", rows: [150, 200], plan: [
+            "--FFFFFFFFFFFFFF--",
+            "-FFFFFFFFFFFFFFFF-",
+            "#..K....K....K...#",
+            "...K....K....K....",
+            ".@.K....K....K..*.",
+            "##WK#WW#K#WW#KWW##",
+            "#WWWWWWWKWWWWWWWW#",
+            "##$$#####$$####$$#"
         ]
     },
     {
-        key: "boulderShelf", name: "The Boulder Shelf", rows: [60, 160], plan: [
-            "#########",
-            "#B.B.B.B#",
-            "##C#C#C##",
-            "#.......#",
-            "#.......#",
-            "#$$.*.$$#",
-            "#########"
+        // Boulders on cracked brackets over a slalom of posts.
+        key: "boulderShelf", name: "The Boulder Shelf", rows: [140, 170], plan: [
+            "---#B##B##B##---",
+            "--#B.#B.#B.#B#--",
+            "--C..C..C..C..--",
+            "..C..C..C..C...-",
+            "................",
+            "..#...#...#...#.",
+            "..#.*.#...#...#.",
+            "###$$###$$$####-"
         ]
     },
     {
-        key: "iceBridge", name: "The Ice Bridge", rows: [56, 180], plan: [
-            "############",
-            "#..........#",
-            "#IIII..IIII#",
-            "#..........#",
-            "#..$$*.$$..#",
-            "############"
+        // Arches of thin ice over a crevasse: they hold for a heartbeat.
+        key: "iceBridge", name: "The Ice Bridge", rows: [322, 370], plan: [
+            "----XXX--XXX----",
+            "..*..........@..",
+            "###TTTT..TTTT###",
+            "##..........-.##",
+            "###..TTTTTT..###",
+            "-##..........##-",
+            "--##.TT..TT.##--",
+            "---#..$$$$..#---",
+            "---##WWWWWW##---",
+            "----########----"
         ]
     },
     {
-        key: "sandTreasury", name: "The Sand Treasury", rows: [48, 200], plan: [
-            "#########",
-            "#SSSSSSS#",
-            "#SSSSSSS#",
-            "###L#L###",
-            "#.......#",
-            "#$$.@.$$#",
-            "#########"
+        // A stepped pyramid full of sand above a buried court of gems.
+        key: "sandTreasury", name: "The Sand Treasury", rows: [130, 200], plan: [
+            "------KSK------",
+            "-----KSSSK-----",
+            "----KSSSSSK----",
+            "---KSSSSSSSK---",
+            "--KKKLKKKLKKK--",
+            ".......#.......",
+            "..$$...#..$$@..",
+            "-K###..*..###K-",
+            "--KKKKKKKKKKK--"
         ]
     },
     {
-        key: "boiler", name: "The Boiler", rows: [190, 232], plan: [
-            "#########",
-            "#WWWWWWW#",
-            "#WWWWWWW#",
-            "####C####",
-            "#.......#",
-            "#.$.*.$.#",
-            "#HH###HH#",
-            "#########"
+        // A round tank over a fire grate: crack it and the steam throws you.
+        key: "boiler", name: "The Boiler", rows: [220, 240], plan: [
+            "----YYYYY-----",
+            "--YYWWWWWYY---",
+            "-YWWWWWWWWWY--",
+            "-YWWWWWWWWWY--",
+            "--YYYYCYYYY---",
+            "..............",
+            ".$....*.....$.",
+            "-#HH.###.HH#--",
+            "-############-"
         ]
     },
     {
-        key: "derrick", name: "The Old Derrick", rows: [104, 180], plan: [
-            "#######",
-            "#PPPPP#",
-            "#PPPPP#",
-            "##G#G##",
-            "#.$*$.#",
-            "#######"
+        // A lattice tower over a well of oil, with platforms half rotted away.
+        key: "derrick", name: "The Old Derrick", rows: [205, 225], plan: [
+            "-----K.K-----",
+            "----K.*.K----",
+            "----K=K=K----",
+            "---K..K..K---",
+            "---K.K.K.K---",
+            "--K==...==K--",
+            "--K...K...K--",
+            "-K..K...K..K-",
+            "-K#GG###GG#K-",
+            "--#PPPPPPP#--",
+            "--#########--"
+        ]
+    },
+    {
+        // A cathedral of hanging ice. Walk softly: run, and they fall behind you.
+        key: "icicleHall", name: "The Icicle Hall", rows: [322, 370], plan: [
+            "---XXXXXXXXXXXX----",
+            "--X.XX.XXXX.XX.X---",
+            "-#..X...XX...X..#--",
+            "#.................-",
+            "..................-",
+            "..$.....@......$..-",
+            ".II#IIIIIIIIII#II.-",
+            "-##TTT####TTT###---",
+            "---...####...------",
+            "---####--####------"
+        ]
+    },
+    {
+        // A thin skin over freezing water, and what sank is still down there.
+        key: "frozenLake", name: "The Frozen Lake", rows: [322, 370], plan: [
+            "----XXX----XXX------",
+            "..*..............@..",
+            "#TTTTTTTTTTTTTTTTTT#",
+            "#WWWWWWWWWWWWWWWWWW#",
+            "##WWWWWW##WWWWWWWW##",
+            "-##WWWW####WWWWWW##-",
+            "--##$$##--##$$$$##--",
+            "----##------####----"
+        ]
+    },
+    {
+        // A crooked split in the ice, ledges of it giving way, icicles all the way down.
+        key: "crevasse", name: "The Crevasse", rows: [322, 370], plan: [
+            "..*......XX--",
+            "###TT..##..#-",
+            "-##...###..##",
+            "--#X.XX#...#-",
+            "--#..TT...##-",
+            "-##...##.X#--",
+            "-#TT..X#..#--",
+            "-##.....T.##-",
+            "--##X.##...#-",
+            "---#..TT..##-",
+            "---##.$$$.#--",
+            "----#######--"
         ]
     }
 ];
 
 const rocks = {
     B: ROCK.boulder, R: ROCK.rubble, L: ROCK.loose, C: ROCK.crumbly, G: ROCK.gas, H: ROCK.hot, I: ROCK.ice,
-    O: ROCK.obsidian
+    O: ROCK.obsidian,
+    X: ROCK.icicle, T: ROCK.thinice, K: ROCK.chalk, Q: ROCK.quartzite, Y: ROCK.slate
 };
 const fluids = { S: SAND, W: WATER, M: SLUMP, P: OIL };
 const open = ".*@";
@@ -300,12 +405,14 @@ export function stamp(world, layout, left, top, mirrored, result) {
             const row = top + y;
             const index = cellIndex(world, column, row);
             result.cells.push(index);
+            if (mark === "-") continue;
             world.fluid[index] = 0;
             world.crack[index] = 0;
             world.built[index] = 0;
             world.gem[index] = 0;
-            if (open.includes(mark) || mark in fluids) {
+            if (open.includes(mark) || mark in fluids || mark === "=") {
                 world.rock[index] = EMPTY;
+                if (mark === "=") world.built[index] = PLATEAU;
                 if (mark in fluids) world.fluid[index] = fluids[mark];
                 if (mark === "M") result.slump.push(index);
                 if (mark === "*") result.finds.push(index);
@@ -392,6 +499,14 @@ function layOne(world, random, bandTop, bandRows, result) {
     return false;
 }
 
+// How many rooms there should be above a row: few at first.
+export function placesWanted(row, columns) {
+    const { cellsPerPlace, fromRow } = config.places;
+    let rows = 0;
+    for (let at = fromRow; at < row; at++) rows += ramp(at, fromRow);
+    return Math.floor(rows * columns / cellsPerPlace);
+}
+
 // Lays the rooms of every band down to `toRow` not done yet, as many as bring the map up to the
 // density wanted. Returns the cells drawn over.
 export function layPlaces(world, toRow) {
@@ -402,7 +517,7 @@ export function layPlaces(world, toRow) {
         world.placedTo += bandRows;
         const random = createRng((world.seed ^ Math.imul(top + 1, 0x9e3779b1)) >>> 0);
         const bottom = Math.min(world.placedTo, world.rows);
-        const wanted = Math.floor(Math.max(0, bottom - fromRow) * world.columns / cellsPerPlace);
+        const wanted = placesWanted(bottom, world.columns);
         // A band that was passed over is made up for, but not all in one place.
         let most = Math.ceil(bandRows * world.columns / cellsPerPlace);
         while (most-- > 0 && world.places.length < wanted) {

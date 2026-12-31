@@ -3,7 +3,8 @@ import { config } from "./config.js";
 import { cellMs } from "./hazards.js";
 import { EMPTY, FLOOR, LADDER, OIL, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isGranular, damage, isInside, isSolid, liftNear } from "./world.js";
 import { isRevealed, isVisible } from "./fog.js";
-import { position, stats, touches } from "./robot.js";
+import { position, teleportReach, stats, touches } from "./robot.js";
+import { segments } from "./critters.js";
 import { drawBehind, drawFront, drawUnder, drillTints, lookOf, RANKS } from "./look.js";
 import { FINDS } from "./finds.js";
 import { FOLK } from "./folk.js";
@@ -22,6 +23,8 @@ const blastMs = 320;           // the flash of an explosion
 const shardFadeMs = 300;       // the end of a shard's flight, spent vanishing
 const mostBursts = 30;         // blocks in pieces at the same time
 const hurtMs = 400;            // the red flash after a blow
+const irisMs = { close: 550, hold: 700, shut: 200, open: 160 };   // the blackout when a tool gives out
+const irisHole = 1.7;          // cells, the circle left round the robot while it is held
 const heatMs = 400;            // how long one burn keeps the gentle pulse going
 
 // Left (or top) edge of the view in world pixels: centred on the focus, kept inside the map.
@@ -370,10 +373,11 @@ export async function createRenderer(parent, world) {
         sprite.blendMode = "add";
     });
     const effects = new PIXI.Container();
+    const beasts = new PIXI.Graphics();
     const sky = new PIXI.Sprite();
     paint(sky, null, config.colors.sky, worldWidth, skyRows * size);
     sky.position.set(0, -skyRows * size);
-    scene.addChild(sky, ground, base, ...stations.map(station => station.node), pads, things, debris, robotNode, rubble.layer, charges.layer, wading, lights.layer, beams, effects, pointer);
+    scene.addChild(sky, ground, base, ...stations.map(station => station.node), pads, things, debris, robotNode, beasts, rubble.layer, charges.layer, wading, lights.layer, beams, effects, pointer);
     app.stage.addChild(scene);   // the top bar, added later, covers what scrolls up behind it
 
     // Over the view when the robot is hurt.
@@ -382,6 +386,42 @@ export async function createRenderer(parent, world) {
     veil.position.set(0, config.hudHeight);
     veil.visible = false;
     app.stage.addChild(veil);
+
+    // Black all round a circle on the robot, which closes in and then springs open.
+    const iris = new PIXI.Graphics();
+    let irisTime = null;    // ms since a tool gave out, or null
+    let irisTool = null;
+    app.stage.addChild(iris);
+
+    function drawIris(ms) {
+        iris.clear();
+        if (irisTime === null) return;
+        irisTime += ms;
+        const { close, hold, shut, open } = irisMs;
+        const { viewWidth: width, viewHeight: height, hudHeight } = config;
+        const x = scene.position.x + robotAt.x;
+        const y = scene.position.y + robotAt.y;
+        const full = Math.hypot(Math.max(x, width - x), Math.max(y - hudHeight, height + hudHeight - y));
+        const small = irisHole * size;
+        const ease = t => t * t * (3 - 2 * t);
+        let t = irisTime;
+        let radius;
+        if (t < close) radius = full + (small - full) * ease(t / close);
+        else if ((t -= close) < hold) radius = small + Math.sin(t * 0.03) * 3;
+        else if ((t -= hold) < shut) radius = small * (1 - ease(t / shut));
+        else if ((t -= shut) < open) radius = full * ease(t / open);
+        else {
+            irisTime = null;
+            return;
+        }
+        // The tool that is lost, once the circle has closed round the robot.
+        if (irisTool && irisTime >= close) {
+            giveOut(irisTool);
+            irisTool = null;
+        }
+        iris.rect(0, hudHeight, width, height).fill(0x000000);
+        if (radius >= 1) iris.circle(x, y, radius).cut();
+    }
 
     paint(base, art.base, config.colors.base,
         (config.baseLastColumn - config.baseFirstColumn + 1) * size, size);
@@ -1070,6 +1110,26 @@ export async function createRenderer(parent, world) {
         }
     }
 
+    // Over the robot while a teleporter waits for its second end: what laying it here would do.
+    let reachNote = null;
+    function drawReach(robot, x, y) {
+        const reach = teleportReach(robot, world);
+        if (!reach) {
+            if (reachNote) reachNote.visible = false;
+            return;
+        }
+        reachNote ??= scene.addChild(new PIXI.Text({
+            text: "",
+            style: { fontSize: 14, fontWeight: "bold", fontFamily: "sans-serif", fill: 0xffffff, stroke: { color: 0x000000, width: 4 }, padding: 4 }
+        }));
+        reachNote.anchor.set(0.5, 1);
+        reachNote.visible = true;
+        reachNote.text = reach.onEnd ? "T: pick it up again"
+            : reach.replaces ? "! T: replaces the teleporter on this row" : `\u2713 T: second end here (${reach.rows} rows)`;
+        reachNote.tint = reach.replaces && !reach.onEnd ? 0xffc14d : 0x7ee08a;
+        reachNote.position.set(Math.min(Math.max(x, 140), worldWidth - 140), scene.position.y + y < config.hudHeight + 100 ? y + size * 1.35 : y - size * 0.95);
+    }
+
     function drawRobot(robot, x, y, ms) {
         dress(robot, x, y);
         robotNode.position.set(x, y);
@@ -1093,7 +1153,7 @@ export async function createRenderer(parent, world) {
             mound.position.set(Math.sin(time * 0.05) * 1.5, size * 0.2);
         }
         const { jetTime, gripTime } = stats(robot);
-        gripBar.visible = gripTime > 0 && !robot.gripSpent && robot.gripMs < gripTime;
+        gripBar.visible = gripTime > 0 && robot.gripMs < gripTime;
         gripBar.scale.x = robot.gripMs / gripTime;
         gripBar.tint = 0xffa53a;
         jetBar.visible = jetTime > 0 && !robot.jetSpent && robot.jetMs < jetTime;
@@ -1105,6 +1165,79 @@ export async function createRenderer(parent, world) {
         grips.forEach((grip, n) => {
             grip.visible = robot.sliding && touches(robot, world, n ? 1 : -1);
         });
+    }
+
+    // Worms, rodents and moles, as far as the cells they are in have been seen.
+    const hides = { worm: 0xd98c8c, mouse: 0xa79a92, mole: 0x4a3b45, rockworm: 0x8c3b4a, gnawer: 0x6b5348, borer: 0x2f2530 };
+    function drawCritters(critters) {
+        beasts.clear();
+        for (const critter of critters.list) {
+            const { key, damage } = critter.kind;
+            const parts = segments(critter).map(([x, y]) => [x * size, y * size]);
+            const seen = critter.trail.map(([column, row]) => isRevealed(world, column, row));
+            if (!seen.some(Boolean)) continue;
+            const [hx, hy] = parts[0];
+            const [dx, dy] = critter.way;
+            const color = hides[key];
+            const edge = { width: 2, color: config.colors.outline };
+            const eye = damage ? 0xff3322 : 0x111111;
+            // A point `along` the way it is heading and `aside` from it.
+            const at = (along, aside) => [hx + dx * along - dy * aside, hy + dy * along + dx * aside];
+            if (key === "worm" || key === "rockworm") {
+                const thick = size * (damage ? 0.42 : 0.24);
+                const body = parts.map(([x, y], i) => {
+                    const wriggle = Math.sin(time * 0.012 + i * 1.4) * 3;
+                    return [x - dy * wriggle, y + dx * wriggle, thick * (1 - i / (parts.length * 1.8))];
+                });
+                // All the outline first, then all the flesh over it, so that the rings join up.
+                for (const [rim, fill] of [[3, config.colors.outline], [0, color]]) {
+                    for (let i = body.length - 1; i >= 0; i--) {
+                        if (!seen[i]) continue;
+                        const [x, y, radius] = body[i];
+                        beasts.circle(x, y, radius + rim).fill(fill);
+                        if (i > 0 && seen[i - 1]) {
+                            beasts.moveTo(x, y).lineTo(body[i - 1][0], body[i - 1][1])
+                                .stroke({ width: (radius + rim) * 1.8, color: fill, cap: "round" });
+                        }
+                    }
+                }
+                body.forEach(([x, y, radius], i) => {   // its rings
+                    if (i && seen[i]) beasts.circle(x, y, radius * 0.55).stroke({ width: 2, color: 0x000000, alpha: 0.25 });
+                });
+                if (damage) for (const side of [-1, 1]) beasts.poly([...at(thick - 4, side * 11), ...at(thick + 11, side * 4), ...at(thick - 2, side * 2)]).fill(0xf1e6cc).stroke(edge);
+                for (const side of [-1, 1]) beasts.circle(...at(thick * 0.45, side * thick * 0.4), 2.5).fill(eye);
+                continue;
+            }
+            if (!seen[0]) continue;
+            const big = key === "borer" ? 1.35 : key === "gnawer" ? 1.1 : key === "mole" ? 0.95 : 0.7;
+            const long = size * 0.42 * big;
+            const wide = size * 0.3 * big;
+            const scurry = Math.sin(time * 0.03) * 3;
+            // Tail, feet, body, then the head.
+            const tail = at(-long - size * 0.45, scurry * 2);
+            beasts.moveTo(...at(-long, 0)).quadraticCurveTo(...at(-long - size * 0.25, -scurry * 2), ...tail)
+                .stroke({ width: key === "mole" || key === "borer" ? 5 : 3, color: 0xc98d8d, cap: "round" });
+            const claws = key === "mole" || key === "borer";
+            for (const side of [-1, 1]) {
+                for (const [along, lead] of [[long * 0.45, scurry], [-long * 0.55, -scurry]]) {
+                    beasts.circle(...at(along + lead, side * wide), claws && along > 0 ? 6 * big : 3.5 * big)
+                        .fill(claws && along > 0 ? 0xf0b0a0 : 0x8a6a62).stroke(edge);
+                }
+            }
+            const outline = [];
+            for (let n = 0; n < 16; n++) {
+                const angle = n / 16 * Math.PI * 2;
+                outline.push(...at(Math.cos(angle) * long, Math.sin(angle) * wide));
+            }
+            beasts.poly(outline).fill(color).stroke(edge);
+            beasts.circle(...at(long, 0), wide * 0.55).fill(color).stroke(edge);
+            beasts.circle(...at(long + wide * 0.55, 0), 3.5 * big).fill(0xff8fa0);
+            for (const side of [-1, 1]) {
+                if (key === "mouse" || key === "gnawer") beasts.circle(...at(long * 0.55, side * wide * 0.75), 4.5 * big).fill(0xd9a0a0).stroke(edge);
+                beasts.circle(...at(long + 2, side * wide * 0.3), 2.2 * big).fill(eye);
+            }
+            if (key === "gnawer") for (const side of [-1, 1]) beasts.poly([...at(long + 8, side * 6), ...at(long + 18, side * 3), ...at(long + 9, side * 1)]).fill(0xf6e7a8);
+        }
     }
 
     // Stations show once explored; the arrow finds them before that.
@@ -1136,7 +1269,8 @@ export async function createRenderer(parent, world) {
 
     return {
         app,
-        draw(robot, ms, hazards) {
+        blackout: () => irisTime !== null,
+        draw(robot, ms, hazards, critters) {
             time += ms;
             shakeLeft = Math.max(0, shakeLeft - ms);
             if (ms > 0) jitter = [Math.random() * 2 - 1, Math.random() * 2 - 1];   // still while paused
@@ -1173,13 +1307,18 @@ export async function createRenderer(parent, world) {
             drawBeams(ms);
             drawThings(firstColumn, firstRow);
             drawRobot(robot, x, y, ms);
+            drawReach(robot, x, y);
             drawLifts(robot, x, y);
             drawHazards(hazards, ms);
             animate(ms);
             drawShards(ms);
             trickle(hazards, ms);
+            if (critters) drawCritters(critters);
             drawVeil(ms);
+            drawIris(ms);
         },
+        // Where the robot was last drawn, in the pixels of the view.
+        robotOnScreen: () => ({ x: scene.position.x + robotAt.x, y: scene.position.y + robotAt.y }),
         // What has just happened: the events listed in robot.js, and hazards.js's
         // { type: "exploded", index, cells, cause }. Those with nothing to show are ignored.
         notify(event) {
@@ -1189,7 +1328,16 @@ export async function createRenderer(parent, world) {
                 const { x, y } = cellCentre(event.index);
                 for (let i = 0; i < 14; i++) chip(x, y, i % 2 ? 0xffd25a : 0xffffff, 0.16, 3 + Math.random() * 4);
             }
-            else if (event.type === "spent") giveOut(event.tool);
+            else if (event.type === "spent") {
+                irisTime = 0;
+                irisTool = event.tool;
+            }
+            else if (event.type === "dug" && isKnown(event.index)) puff(event.index, 4, 7);
+            else if (event.type === "rumble" && isKnown(event.index)) shake(7, 450);
+            else if (event.type === "bumped") {
+                shake(9, 320);
+                puff(event.index, 12, 12);
+            }
             else if (event.type === "laser") {
                 shots.push({ from: { x: event.x * size, y: event.y * size }, to: cellCentre(event.index), age: 0 });
                 shake(3);

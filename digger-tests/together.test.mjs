@@ -10,6 +10,7 @@ import { look } from "../digger/fog.js";
 import { generateWorld } from "../digger/generate.js";
 import { createFluids, stepFluids, updateFluids, wake, wakeAll } from "../digger/fluids.js";
 import { createHazards, notice, updateHazards } from "../digger/hazards.js";
+import { createCritters, updateCritters } from "../digger/critters.js";
 import { closeIfAway, createMenu, menuKey, repairAll } from "../digger/shop.js";
 import { clearSave, loadGame, saveGame } from "../digger/save.js";
 import { createRenderer } from "../digger/render.js";
@@ -88,6 +89,7 @@ test("random play breaks none of the rules", () => {
         const robot = createRobot();
         const fluids = createFluids();
         const hazards = createHazards();
+        const critters = createCritters();
         const menu = createMenu();
         const storage = memory();
         const open = [];
@@ -121,6 +123,7 @@ test("random play breaks none of the rules", () => {
 
             const ms = pick([8, 16, 33, 100]);
             update(robot, world, ms);
+            updateCritters(critters, world, ms, robot, hazards);
             updateHazards(hazards, world, ms, robot);
             for (let i = 0; i < robot.events.length; i++) {
                 const event = robot.events[i];

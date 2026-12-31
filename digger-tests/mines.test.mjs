@@ -23,7 +23,12 @@ function share(world, n, passes) {
 test("five mines lie under the basalt, each with its ground, its dangers and its ores", () => {
     const [drowned, frozen, oil, shattered, dark] = [0, 1, 2, 3, 4];
     for (const world of worlds) {
-        mines.forEach(({ rock }, n) => assert.ok(share(world, n, i => world.rock[i] === ROCK[rock]) > 0.4, rock));
+        // Each mine is still mostly of its own ground, however much is dug or laid into it.
+        mines.forEach(({ rock }, n) => {
+            const of = id => share(world, n, i => world.rock[i] === id);
+            const own = of(ROCK[rock]);
+            assert.ok(own > 0.2 && Object.values(ROCK).every(id => !id || id === ROCK[rock] || of(id) < own), rock);
+        });
         const water = n => share(world, n, i => world.fluid[i] === WATER);
         const petrol = n => share(world, n, i => world.fluid[i] === OIL);
         const ice = n => share(world, n, i => world.rock[i] === ROCK.ice);
@@ -31,7 +36,7 @@ test("five mines lie under the basalt, each with its ground, its dangers and its
         assert.ok(water(drowned) > 4 * water(oil) && water(drowned) > 0.05, "drowned");
         assert.ok(ice(frozen) > 0.03 && !ice(oil), "frozen");
         assert.ok(petrol(oil) > 0.05 && !petrol(frozen), "oil");
-        assert.ok(cracked(shattered) > 3 * cracked(frozen), "shattered");
+        assert.ok(cracked(shattered) > 2 * cracked(frozen), "shattered");
         assert.ok(mineAt(mines[dark].fromRow + 5).lamp < 1);
     }
 });

@@ -4,11 +4,12 @@
 // renderer reads the lists.
 import { config } from "./config.js";
 import {
-    EMPTY, FLOOR, OIL, PLATEAU, ROCK, WATER, breakCell, cellIndex, isGranular, isInside, isLiquid, isSolid, materialAt, rockAt
+    EMPTY, FLOOR, OIL, PLAIN, PLATEAU, ROCK, WATER, breakCell, cellIndex, isGranular, isInside, isLiquid, isSolid, materialAt, rockAt
 } from "./world.js";
 import { bury, hurt, occupiedCells, stats } from "./robot.js";
 
-const falls = rock => rock === ROCK.rubble || rock === ROCK.loose || rock === ROCK.crumbly || rock === ROCK.boulder;
+const falls = rock => rock === ROCK.rubble || rock === ROCK.loose || rock === ROCK.crumbly || rock === ROCK.boulder
+    || rock === ROCK.icicle;
 const soaks = rock => rock === ROCK.soil || rock === ROCK.clay || rock === ROCK.packed;
 
 // How long a falling rock takes to cover a cell: rolling is slow enough to drive away from.
@@ -32,7 +33,7 @@ export function notice(hazards, world, event, robot) {
     if (event.type === "charge") {
         hazards.charges.push({ index: event.index, left: config.items.charge.fuseMs });
     } else if (event.type === "hit") {
-        shudder(hazards, world, robot, event.index, reachOf(event.material), tremor.hit);
+        shudder(hazards, world, robot, event.index, reachOf(event.material), tremor.hit * (event.blows ?? 1));
     } else if (event.type === "broke") {
         // Shale broken by its own blast has already gone off.
         if (event.material === "gas" && !event.blast) ignite(hazards, event.index, 0);
@@ -45,6 +46,16 @@ export function notice(hazards, world, event, robot) {
     }
 }
 
+// Cracks right through the plain rock of those cells, and what is left without support comes down.
+export function quake(hazards, world, cells) {
+    for (const index of cells) {
+        if (!PLAIN.has(world.rock[index])) continue;
+        world.crack[index] = config.tremor.breaks;
+        hazards.trembling.set(index, config.tremor.showMs);
+    }
+    for (const index of cells) shake(hazards, world, index);
+}
+
 // Hard rock rings further.
 function reachOf(material) {
     const hits = config.rocks.find(rock => rock.key === material)?.hits ?? 1;
@@ -53,7 +64,8 @@ function reachOf(material) {
 
 export function updateHazards(hazards, world, ms, robot) {
     // The drill may have broken a shaking or falling rock since last time.
-    const stillThere = ({ index }) => falls(world.rock[index]) || isFractured(world, index);
+    const stillThere = ({ index }) => falls(world.rock[index]) || world.rock[index] === ROCK.thinice
+        || isFractured(world, index);
     hazards.shaking = hazards.shaking.filter(stillThere);
     hazards.falling = hazards.falling.filter(stillThere);
     for (const [index, left] of hazards.trembling) {
@@ -75,7 +87,7 @@ export function updateHazards(hazards, world, ms, robot) {
         for (const rock of hazards.falling) rock.elapsed += step;
 
         explodeDue(hazards, world, robot);
-        loosenDue(hazards, world);
+        loosenDue(hazards, world, robot);
         fallDue(hazards, world, robot);
     } while (left > 0);
 }
@@ -179,13 +191,26 @@ function shudder(hazards, world, robot, centre, reach, stress) {
     }
 }
 
-// The robot passing under rubble, with nothing solid between, shakes it loose.
+// The robot passing under rubble, with nothing solid between, shakes it loose. Icicles feel it from
+// further up, and running sets off those of the next columns too. Thin ice starts to give underfoot.
 function passUnder(hazards, world, robot) {
-    for (let above = 1; above <= config.rubble.triggerDepth && above <= robot.row; above++) {
-        const index = cellIndex(world, robot.column, robot.row - above);
-        if (!isSolid(world, index)) continue;
-        shake(hazards, world, index);
-        return;
+    const { icicle, rubble, thinice } = config;
+    const loud = Math.abs(robot.vx) > icicle.noisy;
+    for (const dx of loud ? [-1, 0, 1] : [0]) {
+        const column = robot.column + dx;
+        if (column < 0 || column >= world.columns) continue;
+        for (let above = 1; above <= icicle.triggerDepth && above <= robot.row; above++) {
+            const index = cellIndex(world, column, robot.row - above);
+            if (!isSolid(world, index)) continue;
+            const pointed = world.rock[index] === ROCK.icicle;
+            if (pointed || !dx && above <= rubble.triggerDepth) shake(hazards, world, index);
+            break;
+        }
+    }
+    if (!robot.standing || robot.row + 1 >= world.rows) return;
+    const below = cellIndex(world, robot.column, robot.row + 1);
+    if (world.rock[below] === ROCK.thinice && !busy(hazards, below)) {
+        hazards.shaking.push({ index: below, left: thinice.shakeMs, group: { dropped: 0 } });
     }
 }
 
@@ -319,9 +344,14 @@ function byGroup(entries) {
 }
 
 // Done shaking, it starts to move, unless something has been put or has slid under it meanwhile.
-function loosenDue(hazards, world) {
-    const due = hazards.shaking.filter(rock => rock.left <= 0);
+function loosenDue(hazards, world, robot) {
+    let due = hazards.shaking.filter(rock => rock.left <= 0);
     hazards.shaking = hazards.shaking.filter(rock => rock.left > 0);
+    // Thin ice doesn't fall: it just gives.
+    for (const { index } of due) {
+        if (world.rock[index] === ROCK.thinice) shatter(hazards, world, robot, index);
+    }
+    due = due.filter(({ index }) => world.rock[index] !== EMPTY);
     for (const members of byGroup(due)) {
         const { group } = members[0];
         const down = bottomsOf(world, members).every(index => isFree(world, index + world.columns));
@@ -420,6 +450,10 @@ function land(hazards, world, robot, members) {
     const heavy = group.slab || world.rock[members[0].index] === ROCK.boulder;
     const gone = new Set(members);
     hazards.falling = hazards.falling.filter(other => !gone.has(other));
+    if (world.rock[members[0].index] === ROCK.icicle) {
+        shatter(hazards, world, robot, members[0].index);
+        return;
+    }
     if (!heavy || !group.dropped) return;
 
     const bottoms = bottomsOf(world, members);

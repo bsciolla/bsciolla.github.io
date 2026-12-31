@@ -1,8 +1,9 @@
+import { askReplace, createTalk, talkKey, talking } from "../digger/folk.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { EMPTY, ROCK, SAND, WATER, cellIndex, createWorld } from "../digger/world.js";
-import { createRobot, fireLaser, hurt, place, placeTeleporter, press, pressJump, release, releaseJump, rescue, stats, update, useKit } from "../digger/robot.js";
+import { createRobot, fireLaser, hurt, place, placeTeleporter, press, pressJump, release, releaseJump, rescue, stats, update, useKit, teleportReach } from "../digger/robot.js";
 import { isRevealed, isVisible, look } from "../digger/fog.js";
 
 // Soil everywhere, a robot at column 10, and helpers to carve cells and let time pass.
@@ -28,7 +29,7 @@ function setup(row = 0) {
 test("upgrade levels set the robot's abilities", () => {
     const robot = createRobot();
     assert.deepEqual(stats(robot), {
-        moveMs: 188, hitMs: 180, cargoSize: 12, maxHull: 100, safeFall: 6, jumpHeight: 2.3, gripTime: 0, jetTime: 0, jetUses: 0, gripUses: 0, wallJumps: 0, laserShots: 0,
+        moveMs: 188, hitMs: 180, hitPower: 1, cargoSize: 12, maxHull: 100, safeFall: 6, jumpHeight: 2.3, gripTime: 0, jetTime: 0, jetUses: 0, gripUses: 0, wallJumps: 0, laserShots: 0,
         burnPerSecond: 8, near: 4, far: 8
     });
 });
@@ -157,6 +158,22 @@ test("a wall catches a short fall, not a long one", () => {
     }
 });
 
+test("the best drill goes through the hardest rock four times as fast, counting every hit", () => {
+    for (const [level, strikes] of [[0, 11], [3, 6], [4, 4], [5, 3]]) {
+        const { world, robot, at, carve, run } = setup(3);
+        carve(10, 3);
+        world.rock[at(10, 4)] = ROCK.basalt;
+        robot.upgrades.drill = level;
+        press(robot, "down");
+        run(strikes * config.upgrades.drill[level] - 40);
+        assert.equal(world.rock[at(10, 4)], ROCK.basalt, `level ${level}`);
+        run(80);
+        assert.equal(world.rock[at(10, 4)], EMPTY, `level ${level}`);
+        const hits = robot.events.filter(event => event.type === "hit");
+        assert.deepEqual([hits.length, hits[0].blows], [strikes - 1, config.drillPower[level]]);
+    }
+});
+
 test("Up drills but never jumps, D jumps but never drills", () => {
     const { world, robot, at, carve, run } = setup(3);
     carve(10, 3);
@@ -196,7 +213,7 @@ test("Up or D leaps out of water onto a ledge", () => {
     }
 });
 
-test("a step onto ice slides to its end, even once the key is let go", () => {
+test("a step onto ice slides on a way once the key is let go", () => {
     const { world, robot, at, carve, run } = setup(3);
     for (let column = 10; column <= 18; column++) carve(column, 3);
     for (let column = 11; column <= 16; column++) world.rock[at(column, 4)] = ROCK.ice;
@@ -204,7 +221,7 @@ test("a step onto ice slides to its end, even once the key is let go", () => {
     run(320);
     release(robot, "right");
     run(3000);
-    assert.deepEqual([robot.column, robot.row], [17, 3]);
+    assert.deepEqual([robot.column, robot.row], [12, 3]);
 });
 
 test("obsidian needs the third drill level", () => {
@@ -400,6 +417,24 @@ test("the claws give so many wall jumps and so much sliding, both back after lan
     }
 });
 
+test("sliding down a wall is free: only jumping off it is a use, and with none left it still slides", () => {
+    for (const used of [0, config.uses.claws[1]]) {
+        const { robot, carve, run } = setup(2);   // in the shaft, clear of the base platform
+        carve(10, 1, 12);
+        robot.upgrades.claws = 1;
+        robot.gripMs = config.upgrades.claws[1];
+        robot.gripUsed = used;
+        press(robot, "left");
+        run(400);
+        assert.ok(robot.sliding);
+        assert.equal(robot.gripUsed, used, "sliding");
+        pressJump(robot);
+        run(48);
+        const jumps = used ? 0 : 1;
+        assert.deepEqual([robot.jumpsUsed, robot.gripUsed], [jumps, used + jumps]);
+    }
+});
+
 test("the jetpack works three times, then not until the base gives the uses back", () => {
     const { robot, carve, run } = setup(20);
     carve(10, 10, 20);
@@ -473,28 +508,47 @@ test("the laser cuts out the nearest ore it can see, and only so many times", ()
     assert.equal(fireLaser(robot, world), true);
 });
 
-test("a pair of teleporters is laid within range, and carries the robot across", () => {
-    const { world, robot, carve, run, at } = setup(20);
-    carve(10, 20, 20);
-    for (let x = 11; x <= 25; x++) world.rock[at(x, 20)] = EMPTY;
+test("teleporter ends can be any distance apart, and carry the robot over", () => {
+    const { world, robot, carve, run } = setup(20);
+    for (const [column, row] of [[10, 20], [49, 300], [50, 300]]) carve(column, row);
     robot.items.teleporter = 1;
     run(32);
     assert.equal(placeTeleporter(robot, world), true);
-    place(robot, 25, 20);
+    place(robot, 50, 300);
     run(32);
-    assert.equal(placeTeleporter(robot, world), false, "too far");
-    assert.equal(world.portals[0].b, null);
-    place(robot, 18, 20);
-    run(32);
-    assert.equal(placeTeleporter(robot, world), true);
+    assert.equal(placeTeleporter(robot, world), true, "280 rows down, 40 columns across");
     assert.equal(robot.items.teleporter, 0);
     run(100);
-    assert.equal(robot.column, 18, "not from under the one laying it");
-    place(robot, 17, 20);
+    assert.equal(robot.column, 50, "not from under the one laying it");
+    place(robot, 49, 300);
     run(32);
     press(robot, "right");
     for (let n = 0; n < 40 && robot.column !== 10; n++) run(16);
-    assert.equal(robot.column, 10);
+    assert.deepEqual([robot.column, robot.row], [10, 20]);
+});
+
+test("a row holds one teleporter: a new end does away with any other pair there, with no refund", () => {
+    const { world, robot, at } = setup(20);
+    const old = { a: at(3, 27), b: at(5, 27) };
+    world.portals.push({ a: at(3, 20), b: at(5, 25) }, { ...old });
+    const lay = (column, row) => {
+        place(robot, column, row);
+        return placeTeleporter(robot, world, true);   // having said yes
+    };
+    assert.equal(lay(10, 20), false, "none to lay");
+    assert.equal(world.portals.length, 2);
+    robot.items.teleporter = 1;
+    assert.equal(lay(10, 20), true);
+    assert.deepEqual(world.portals, [old, { a: at(10, 20), b: null }]);
+    assert.equal(lay(14, 20), true, "its own other end, on the same row");
+    assert.deepEqual(world.portals, [old, { a: at(10, 20), b: at(14, 20) }]);
+    robot.items.teleporter = 1;
+    assert.equal(lay(10, 27), true);
+    assert.deepEqual(world.portals, [{ a: at(10, 20), b: at(14, 20) }, { a: at(10, 27), b: null }]);
+    assert.equal(lay(12, 20), true, "a second end replaces too");
+    assert.deepEqual(world.portals, [{ a: at(10, 27), b: at(12, 20) }]);
+    assert.equal(robot.items.teleporter, 0);
+    assert.equal(robot.events.filter(event => event.type === "replaced").length, 3);
 });
 
 test("a teleporter end holds the robot over a hole, and Down goes through", () => {
@@ -512,4 +566,41 @@ test("a teleporter end holds the robot over a hole, and Down goes through", () =
     release(robot, "down");
     run(1000);
     assert.equal(robot.row, 4);
+});
+
+test("while a teleporter waits for its other end, the robot knows what laying it here would do", () => {
+    const world = createWorld(1);
+    const robot = createRobot();
+    Object.assign(robot, { column: 10, row: 40 });
+    assert.equal(teleportReach(robot, world), null);
+    world.portals.push({ a: cellIndex(world, 30, 35), b: null });
+    assert.deepEqual(teleportReach(robot, world), { rows: 5, replaces: false, onEnd: false });
+    world.portals.unshift({ a: cellIndex(world, 2, 40), b: cellIndex(world, 3, 60) });
+    assert.equal(teleportReach(robot, world).replaces, true);
+});
+
+test("doing away with a teleporter asks first: only Y does it", () => {
+    const world = createWorld(1);
+    const robot = createRobot();
+    const at = (column, row) => cellIndex(world, column, row);
+    const old = { a: at(3, 20), b: at(5, 25) };
+    world.portals.push({ ...old });
+    robot.items.teleporter = 1;
+    Object.assign(robot, { column: 10, row: 20 });
+    for (const key of ["n", "N", "Enter", " ", "Escape"]) {
+        assert.equal(placeTeleporter(robot, world), false);
+        assert.equal(robot.events.pop().type, "confirmReplace");
+        const talk = createTalk();
+        askReplace(talk);
+        assert.equal(talkKey(talk, robot, world, "d"), false, "other keys wait");
+        assert.equal(talkKey(talk, robot, world, key), true);
+        assert.ok(!talking(talk));
+        assert.deepEqual(world.portals, [old], key);
+        assert.equal(robot.items.teleporter, 1);
+    }
+    const talk = createTalk();
+    askReplace(talk);
+    assert.equal(talkKey(talk, robot, world, "y"), true);
+    assert.deepEqual(world.portals, [{ a: at(10, 20), b: null }]);
+    assert.equal(robot.items.teleporter, 0);
 });

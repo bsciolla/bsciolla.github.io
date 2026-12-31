@@ -6,12 +6,14 @@ import { look } from "./fog.js";
 import { generateWorld } from "./generate.js";
 import { createFluids, updateFluids, wake, wakeAll } from "./fluids.js";
 import { createHazards, notice, updateHazards } from "./hazards.js";
+import { createCritters, updateCritters } from "./critters.js";
 import { closeIfAway, createMenu, menuKey, repairAll, scrollKeys } from "./shop.js";
 import { clearSave, loadGame, saveGame } from "./save.js";
-import { createTalk, folkNear, greet, settle, talking, talkKey } from "./folk.js";
+import { createTalk, folkNear, greet, settle, showFind, askReplace, talking, talkKey } from "./folk.js";
 import { enterPlace, layPlaces } from "./layouts.js";
 import { createRenderer } from "./render.js";
 import { createHud } from "./hud.js";
+import { createTouch, viewFor } from "./touch.js";
 
 const arrows = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
@@ -25,6 +27,13 @@ function browserStorage() {
 }
 
 async function start() {
+    // A small or touch screen gets a view of its own shape; turned round, the page starts again.
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const view = viewFor(window.innerWidth, window.innerHeight, coarse);
+    if (view) {
+        Object.assign(config, view);
+        document.body.classList.add("small");
+    }
     const storage = browserStorage();
     const saved = loadGame(storage);
     const resumed = saved?.world;   // none for a new game, or one saved when maps were shallower
@@ -33,10 +42,11 @@ async function start() {
     const fluids = createFluids();
     if (resumed) wakeAll(fluids, world);
     const hazards = createHazards();
+    const critters = createCritters();
     const menu = createMenu();
     const talk = createTalk();
     const renderer = await createRenderer(document.getElementById("game"), world);
-    const hud = createHud(renderer.app);   // after the renderer, so that it draws on top
+    const hud = createHud(renderer.app, { touch: coarse });   // after the renderer, so that it draws on top
 
     let sinceSave = 0;
     const save = () => {
@@ -54,18 +64,18 @@ async function start() {
         location.reload();
     };
 
-    window.addEventListener("keydown", event => {
-        // Leave browser shortcuts such as Alt+Left alone.
-        if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // A key, from the keyboard or standing for a tap. `prevent` keeps the browser from using it too.
+    const keyDown = (key, repeat, prevent = () => {}) => {
+        const event = { key, repeat };
         // While someone talks, keys only turn the pages.
         if (talking(talk)) {
-            event.preventDefault();
+            prevent();
             if (!event.repeat && talkKey(talk, robot, world, event.key) && !talking(talk)) save();
             return;
         }
         const direction = arrows[event.key];
         const scrolls = scrollKeys.includes(event.key);
-        if (direction || scrolls || event.key === "Enter" || event.key === "Escape") event.preventDefault();
+        if (direction || scrolls || event.key === "Enter" || event.key === "Escape") prevent();
         const letter = event.key.toLowerCase();
         if (event.repeat && !(menu.open && scrolls)) return;   // only scrolling repeats
 
@@ -97,27 +107,49 @@ async function start() {
         } else if (letter === "t" && !menu.open) {
             if (placeTeleporter(robot, world)) save();
         }
+    };
+    const keyUp = key => {
+        if (arrows[key]) release(robot, arrows[key]);
+        if (key.toLowerCase() === "d") releaseJump(robot);
+    };
+    window.addEventListener("keydown", event => {
+        // Leave browser shortcuts such as Alt+Left alone.
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        keyDown(event.key, event.repeat, () => event.preventDefault());
     });
-    window.addEventListener("keyup", event => {
-        if (arrows[event.key]) release(robot, arrows[event.key]);
-        if (event.key.toLowerCase() === "d") releaseJump(robot);
-    });
+    window.addEventListener("keyup", event => keyUp(event.key));
     // Key releases are lost while the window is away.
     window.addEventListener("blur", () => releaseAll(robot));
+
+    const touch = createTouch({
+        canvas: renderer.app.canvas, app: renderer.app, renderer, hud, robot, world, menu, talk, keyDown, keyUp,
+        talkingNow: () => talking(talk)
+    });
+    if (view) {
+        const tall = window.innerHeight > window.innerWidth;
+        window.addEventListener("resize", () => {
+            if (window.innerHeight > window.innerWidth === tall) return;
+            save();
+            location.reload();
+        });
+    }
 
     renderer.app.ticker.add(ticker => {
         const paused = menu.open === "pause" || talking(talk);
         const ms = paused ? 0 : ticker.deltaMS;
+        // While the screen is blacked out nothing happens: only the drawing goes on.
+        const frozen = paused || renderer.blackout();
 
-        if (!paused) {
+        if (!frozen) {
             // Rooms appear ahead of it, in the dark.
             for (const index of layPlaces(world, robot.row + config.places.ahead)) {
                 if (world.fluid[index]) wake(fluids, world, index);
             }
             update(robot, world, ms);
+            updateCritters(critters, world, ms, robot, hazards);
             updateHazards(hazards, world, ms, robot);
         }
-        if (!paused && !menu.open) {
+        if (!frozen && !menu.open) {
             const someone = folkNear(world, robot);
             if (someone !== null) {
                 greet(talk, someone);
@@ -138,12 +170,21 @@ async function start() {
                 settle(world, event.index);
             }
             notice(hazards, world, event, robot);
+            if (event.type === "confirmReplace") {
+                askReplace(talk);
+                releaseAll(robot);
+            }
+            // A curio is held up to be read: the game waits.
+            if (event.type === "found") {
+                showFind(talk, event.id);
+                releaseAll(robot);
+            }
             if (["base", "spent", "found", "station"].includes(event.type)) save();
             renderer.notify(event);
             hud.notify(event);
         }
         robot.events.length = 0;
-        if (!paused) updateFluids(fluids, world, ms, occupiedCells(robot, world));
+        if (!frozen) updateFluids(fluids, world, ms, occupiedCells(robot, world));
 
         const { near, far } = stats(robot);
         look(world, robot.column, robot.row, near, far);
@@ -152,8 +193,9 @@ async function start() {
         sinceSave += ms;
         if (sinceSave >= config.saveEveryMs) save();
 
-        renderer.draw(robot, ms, hazards);
+        renderer.draw(robot, ms, hazards, critters);
         hud.draw(robot, menu, talk, world);
+        touch.update();
     });
 
     // The ticker is driven from here: its own maxFPS skips frames unevenly.

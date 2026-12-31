@@ -6,7 +6,7 @@ import { generateWorld } from "../digger/generate.js";
 import { EMPTY, ROCK, SAND, WATER, cellIndex, createWorld, isSolid } from "../digger/world.js";
 import { FINDS, placeFinds } from "../digger/finds.js";
 import { FOLK, createTalk, farewell, folkNear, giftWords, greet, placeFolk, settle, talking, talkKey } from "../digger/folk.js";
-import { LAYOUTS, enterPlace, layPlaces, stamp } from "../digger/layouts.js";
+import { LAYOUTS, enterPlace, layPlaces, placesWanted, stamp } from "../digger/layouts.js";
 import { RANKS, drawBehind, drawFront, drawUnder, drillTints, lookOf, rankOf } from "../digger/look.js";
 import { createRobot, place, takeFind, update } from "../digger/robot.js";
 import { createRng } from "../digger/rng.js";
@@ -58,15 +58,15 @@ test("there are 50 people to meet, with something of each mood to say", () => {
 });
 
 test("there are many kinds of room, drawn square, with their spots on a floor", () => {
-    assert.equal(LAYOUTS.length, 22);
+    assert.equal(LAYOUTS.length, 25);
     assert.ok(unique(LAYOUTS.map(layout => layout.key)));
     for (const { key, plan, rows } of LAYOUTS) {
         assert.ok(plan.every(line => line.length === plan[0].length), key);
-        assert.ok(plan.every(line => /^[#.$*@BRLCFGHIOSWMP]+$/.test(line)), key);
+        assert.ok(plan.every(line => /^[-#.$*@BRLCFGHIOSWMPXTKQY=]+$/.test(line)), key);
         assert.ok(rows[0] < rows[1]);
         plan.forEach((line, y) => {
             [...line].forEach((mark, x) => {
-                if (mark === "*" || mark === "@") assert.ok(!".*@SWMP".includes(plan[y + 1][x]), `${key} ${x},${y}`);
+                if (mark === "*" || mark === "@") assert.ok(!"-.*@SWMP".includes(plan[y + 1][x]), `${key} ${x},${y}`);
             });
         });
     }
@@ -133,7 +133,7 @@ test("rooms are laid as the robot goes down, to the density wanted, out of sight
         assert.ok(cells.every(index => !world.revealed[index]));
         assert.ok(world.placedTo >= ahead && world.placedTo < ahead + bandRows);
         layPlaces(world, world.rows);
-        const wanted = Math.floor((world.rows - fromRow) * world.columns / cellsPerPlace);
+        const wanted = placesWanted(world.rows, world.columns);
         assert.ok(world.places.length >= wanted - 6 && world.places.length <= wanted, `${world.places.length} of ${wanted}`);
         assert.equal(held(world.find).length, curios, "curios only move");
         assert.equal(held(world.folk).length, folk);

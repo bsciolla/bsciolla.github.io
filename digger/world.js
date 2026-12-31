@@ -15,6 +15,9 @@ export const PLATEAU = 2;   // a floor along the bottom of the cell, like the ba
 // ROCK.soil, ROCK.ice...: the id of each rock by its key.
 export const ROCK = Object.freeze(Object.fromEntries(config.rocks.map((rock, n) => [rock.key, n + 1])));
 
+// How much of its full density a danger that starts at `from` has at a row: a tenth, then more.
+export const ramp = (row, from) => Math.min(1, Math.max(0.1, (row - from) / config.generation.rampRows));
+
 // A blank world: open sky, soil all the way down, the floor. generate.js makes the real maps.
 export function createWorld(seed) {
     const { columns, rows } = config;
@@ -149,9 +152,9 @@ export function build(world, column, row, kind, length) {
 
 // One drill hit on a solid cell; true once it breaks. Sand takes a single hit, each rock its own
 // fixed number.
-export function hitCell(world, index) {
+export function hitCell(world, index, power = 1) {
     if (!isGranular(world.fluid[index])) {
-        world.hitsDone[index]++;
+        world.hitsDone[index] += power;
         if (world.hitsDone[index] < rockAt(world, index).hits) return false;
     }
     breakCell(world, index);

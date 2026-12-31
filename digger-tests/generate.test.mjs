@@ -122,9 +122,9 @@ const scriptedIn = world => new Set(world.layout.scripted);
 
 test("every empty cell belongs to a chamber, a shaft, a pocket, a vault, a room or a niche", () => {
     for (const world of worlds) {
-        const { chambers, shafts, pockets, oil, slumps, vaults, niches, stations, deep } = world.layout;
+        const { chambers, shafts, pockets, oil, slumps, vaults, niches, stations, deep, caverns, voids } = world.layout;
         const dug = new Set([...slumps.flat(), ...chambers.flatMap(chamber => chamber.cells), ...shafts.flat(),
-            ...pockets.flat(), ...oil.flat(), ...vaults.flatMap(interior), ...niches, ...stations, ...deep]);
+            ...pockets.flat(), ...oil.flat(), ...vaults.flatMap(interior), ...niches, ...stations, ...deep, ...caverns.flat(), ...voids]);
         world.rock.forEach((rock, index) => {
             if (rowOf(index) > 0 && rock === EMPTY) assert.ok(dug.has(index));
         });
@@ -312,12 +312,16 @@ test("all the rocks are there, each in its place", () => {
         world.rock.forEach((rock, index) => {
             const row = rowOf(index);
             const { fromRow, toRow } = config.rocks[rock - 1] ?? {};
-            if (rock === ROCK.sandstone || rock === ROCK.basalt) assert.ok(row >= fromRow - generation.borderWave);
-            if (rock === ROCK.soil) assert.ok(row <= toRow + generation.borderWave);
+            // Above its own layer, or below it, a ground is only there in the patches of the mix.
+            const patched = generation.mix.some(patch => ROCK[patch.rock] === rock && within(row, patch.rows));
+            if (!patched && (rock === ROCK.sandstone || rock === ROCK.basalt)) assert.ok(row >= fromRow - generation.borderWave);
+            if (!patched && rock === ROCK.soil) assert.ok(row <= toRow + generation.borderWave);
             const lens = generation.lenses.find(({ rock: key }) => ROCK[key] === rock);
             if (lens && row < upper) assert.ok(within(row, lens.rows));
             if (rock === ROCK.loose) assert.ok(within(row, generation.looseRows));
-            if (rock === ROCK.crumbly && row < upper) assert.ok(within(row, generation.crumblyRows));
+            if (rock === ROCK.crumbly && row < upper) {
+                assert.ok([generation.crumblyRows, ...generation.lower.map(band => band.rows)].some(rows => within(row, rows)));
+            }
             if (rock === ROCK.granite) assert.ok(row >= generation.graniteFromRow);
         });
 
