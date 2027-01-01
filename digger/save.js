@@ -2,7 +2,7 @@
 // without storage the game just isn't saved.
 import { config } from "./config.js";
 import { EMPTY, FLOOR, LADDER, OIL, PLATEAU, createWorld } from "./world.js";
-import { createRobot, place } from "./robot.js";
+import { createRobot, place, rules } from "./robot.js";
 import { createRng } from "./rng.js";
 import { FINDS, placeFinds } from "./finds.js";
 import { FOLK, placeFolk } from "./folk.js";
@@ -11,6 +11,10 @@ import { LAYOUTS } from "./layouts.js";
 const KEY = "digger-save";
 const VERSION = 2;   // raise it when the saved data changes meaning
 const oldRows = [128, 256];   // how deep maps were before
+// Raised when there are new places, or new rules: a map saved before gets the places in the parts not
+// seen yet.
+const CONTENT = 3;
+const NEXT = "digger-next";   // the difficulty of the game to be started, when it isn't normal
 
 // The grids of the world, with the values each one may hold.
 const grids = {
@@ -29,14 +33,15 @@ export function saveGame(storage, world, robot) {
     if (!storage) return;
     try {
         const {
-            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetUsed, gripUsed, laserUsed, found, met, lift
+            column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetUsed, gripUsed, laserUsed, found, met, lift, difficulty
         } = robot;
         const data = {
             version: VERSION,
             seed: world.seed,
-            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetUsed, gripUsed, laserUsed, found, met, lift },
+            robot: { column, row, facing, money, cargo, upgrades, items, hull, lives, record, zones, waterMs, jetUsed, gripUsed, laserUsed, found, met, lift, difficulty },
             places: world.places,
             placedTo: world.placedTo,
+            content: CONTENT,
             portals: world.portals
         };
         for (const name in grids) data[name] = encode(world[name]);
@@ -75,20 +80,36 @@ export function loadGame(storage) {
         if (!portals.every(pair => isEnd(pair?.a) && (pair.b === null || isEnd(pair.b)))) return null;
         if (!Number.isInteger(placedTo) || placedTo < 0) return null;
         world.portals = portals.map(({ a, b }) => ({ a, b }));
-        world.placedTo = placedTo;
+        world.placedTo = data.content === CONTENT ? placedTo : 0;
         const robot = loadRobot(data.robot, world);
         if (robot && data.find === undefined) stock(world);
+        // A nightmare had a single life before: one begun then gets them all.
+        if (robot?.difficulty === "nightmare" && !(data.content >= 3)) robot.lives = rules(robot).lives;
         return robot && { world, robot };
     } catch {
         return null;
     }
 }
 
-export function clearSave(storage) {
+export function clearSave(storage, difficulty = "normal") {
     try {
         storage?.removeItem(KEY);
+        if (difficulty !== "normal") storage?.setItem(NEXT, difficulty);
     } catch {
         // Forbidden storage: there was nothing saved in it.
+    }
+}
+
+const isDifficulty = name => name === "normal" || Object.hasOwn(config.difficulties, name);
+
+// The difficulty asked for the new game being started. Asking counts once.
+export function takeDifficulty(storage) {
+    try {
+        const asked = storage?.getItem(NEXT);
+        storage?.removeItem(NEXT);
+        return isDifficulty(asked) ? asked : "normal";
+    } catch {
+        return "normal";
     }
 }
 
@@ -111,9 +132,11 @@ function loadRobot(saved, world) {
     const {
         column, row, facing, money, cargo, hull, lives, record, zones, waterMs
     } = saved;
-    const robot = createRobot();
+    // What is now "hard" was first saved as "nightmare: true".
+    const difficulty = saved.difficulty ?? (saved.nightmare ? "hard" : "normal");
+    const robot = createRobot(difficulty);
     const items = { ladder: 0, plateau: 0, teleporter: 0, ...saved.items };   // older saves lack some,
-    const upgrades = { claws: 0, jetpack: 0, laser: 0, ...saved.upgrades };   // and of these
+    const upgrades = { claws: 0, jetpack: 0, laser: 0, armour: 0, ...saved.upgrades };   // and of these
     const { found = [], met = [], lift = 0 } = saved;
     const isList = (list, length) => Array.isArray(list) && list.every(id => isCount(id, length));
 
@@ -121,8 +144,9 @@ function loadRobot(saved, world) {
         && ["up", "down", "left", "right"].includes(facing)
         && Array.isArray(cargo) && cargo.every(gem => isCount(gem, config.gems.length))
         && isAmount(money) && isAmount(waterMs)
-        && isCount(lives, config.lives) && isCount(zones, config.zones.length)
+        && isCount(lives, rules(robot).lives) && isCount(zones, config.zones.length)
         && isIndex(record, world.rows)
+        && isDifficulty(difficulty)
         && isList(found, FINDS.length) && isList(met, FOLK.length) && isIndex(lift, config.lifts.length + 1)
         && Object.keys(robot.upgrades).every(track => isIndex(upgrades[track], config.upgrades[track].length))
         && Object.keys(robot.items).every(kind => isIndex(items[kind], config.items[kind].max + 1))

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { createWorld } from "../digger/world.js";
 import { createRobot, place } from "../digger/robot.js";
-import { clearSave, loadGame, saveGame } from "../digger/save.js";
+import { clearSave, loadGame, saveGame, takeDifficulty } from "../digger/save.js";
 
 function fakeStorage() {
     const items = new Map();
@@ -34,7 +34,7 @@ test("a saved game comes back, without what was in progress", () => {
     const kept = {
         column: 12, row: 40, facing: "left", cargo: [1, 5, 2], money: 345, hull: 137, lives: 2,
         record: 52, zones: 3, waterMs: 1234.5,
-        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, shocks: 3, jump: 2, claws: 1, jetpack: 2, laser: 3, lamp: 1, shield: 2 },
+        upgrades: { motors: 1, drill: 2, cargo: 5, hull: 2, armour: 4, shocks: 3, jump: 2, claws: 1, jetpack: 2, laser: 3, lamp: 1, shield: 2 },
         items: { kit: 3, charge: 4, ladder: 2, plateau: 1, teleporter: 2 },
         jetUsed: 2, gripUsed: 1, laserUsed: 3
     };
@@ -122,6 +122,7 @@ test("a save from before ladders and plateaus still loads", () => {
     delete data.robot.items.plateau;
     delete data.robot.upgrades.claws;
     delete data.robot.upgrades.jetpack;
+    delete data.robot.upgrades.armour;
     storage.items.set(key, JSON.stringify(data));
     const loaded = loadGame(storage);
     assert.equal(loaded.robot.items.ladder, 0);
@@ -135,4 +136,48 @@ test("without storage, or with one that throws, nothing breaks", () => {
         clearSave(storage);
         assert.equal(loadGame(storage), null);
     }
+});
+
+test("a difficulty is asked for once, and stays through a save", () => {
+    const storage = fakeStorage();
+    assert.equal(takeDifficulty(storage), "normal");
+    for (const difficulty of ["hard", "nightmare"]) {
+        clearSave(storage, difficulty);
+        assert.equal(takeDifficulty(storage), difficulty);
+        assert.equal(takeDifficulty(storage), "normal");
+
+        const robot = createRobot(difficulty);
+        place(robot, 10, 0);
+        saveGame(storage, createWorld(1), robot);
+        assert.equal(loadGame(storage).robot.difficulty, difficulty);
+        assert.equal(loadGame(storage).robot.lives, config.difficulties[difficulty].lives);
+    }
+});
+
+test("a nightmare begun with a single life gets them all, and later losses stay", () => {
+    const storage = fakeStorage();
+    const robot = createRobot("nightmare");
+    place(robot, 10, 0);
+    robot.lives = 1;
+    saveGame(storage, createWorld(1), robot);
+    assert.equal(loadGame(storage).robot.lives, 1);
+
+    const [key, text] = [...storage.items][0];
+    const data = JSON.parse(text);
+    data.content = 2;
+    storage.setItem(key, JSON.stringify(data));
+    assert.equal(loadGame(storage).robot.lives, 3);
+});
+
+test("a game saved as a nightmare before there were two levels is a hard one", () => {
+    const storage = fakeStorage();
+    const robot = createRobot();
+    place(robot, 10, 0);
+    saveGame(storage, createWorld(1), robot);
+    const [key, text] = [...storage.items][0];
+    const data = JSON.parse(text);
+    delete data.robot.difficulty;
+    data.robot.nightmare = true;
+    storage.setItem(key, JSON.stringify(data));
+    assert.equal(loadGame(storage).robot.difficulty, "hard");
 });

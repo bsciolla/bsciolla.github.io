@@ -19,6 +19,7 @@ export const config = {
         drill: [180, 158, 136, 114, 92, 70],      // ms per hit
         cargo: [12, 18, 24, 30, 38, 46],          // slots for minerals and gems
         hull: [100, 120, 140, 160, 180, 200],     // hull points
+        armour: [1, 1.5, 2, 3, 4, 5.5],           // all damage taken is divided by this
         shocks: [6, 7, 8, 9, 10, 11],             // safe fall, in cells
         jump: [2.3, 3.3, 4.3],                    // cells, with D held; a tap goes about a third as high
         claws: [0, 800, 1200, 1800, 2500, Infinity], // ms of sliding down walls in one use; 0: none
@@ -35,7 +36,7 @@ export const config = {
     uses: { claws: [0, 3, 4, 6, 8, Infinity], jetpack: [0, 3, 6, Infinity] },
     laser: { range: 8, cooldownMs: 350 },
     upgradeCosts: [40, 120, 300, 700, 1500],      // tracks with 5 levels
-    ownUpgradeCosts: { claws: [300, 600, 1200, 2500, 5000], jetpack: [200, 600, 1500], laser: [300, 500, 900, 1600] },
+    ownUpgradeCosts: { armour: [150, 500, 1500, 3500, 8000], claws: [300, 600, 1200, 2500, 5000], jetpack: [200, 600, 1500], laser: [300, 500, 900, 1600] },
     shortUpgradeCosts: [200, 900],                // tracks with 2 levels
     obsidianDrillLevel: 3,
 
@@ -52,6 +53,12 @@ export const config = {
     wreckedHull: 25,
     lives: 3,
     permadeath: false,          // production switch: losing the last life then wipes the save
+    // The harder worlds, chosen with a new one: this many times the damage. Their lives are not given
+    // back, so that losing the last one ends the game.
+    difficulties: {
+        hard: { damage: 2, lives: 3 },
+        nightmare: { damage: 3, lives: 3 }
+    },
 
     // The robot moves freely, off the grid. Lengths are in cells and speeds in cells per second.
     body: { half: 0.37, head: 0.4, feet: 0.5 },   // from its centre to its sides, top and bottom
@@ -120,17 +127,17 @@ export const config = {
     washMs: 3000,               // time in water that costs one gem
     saveEveryMs: 30000,
 
-    // The first visit to a zone pays its bonus.
+    // The first visit to a zone pays its bonus. `danger` multiplies all damage taken there.
     zones: [
-        { name: "Topsoil", fromRow: 1, bonus: 0 },
-        { name: "Clay beds", fromRow: 41, bonus: 100 },
-        { name: "Sandstone", fromRow: 91, bonus: 300 },
-        { name: "Basalt", fromRow: 216, bonus: 800 },
-        { name: "Drowned Galleries", fromRow: 256, bonus: 1500, note: "Water everywhere. Mind your cargo." },
-        { name: "Frozen Deep", fromRow: 320, bonus: 2000, note: "Icicles, thin ice and freezing water. Walk softly." },
-        { name: "Oil Fields", fromRow: 384, bonus: 2600, note: "Petroleum and hot rock. Do not mix." },
-        { name: "Shattered Depths", fromRow: 448, bonus: 3200, note: "Everything here is cracked." },
-        { name: "The Dark", fromRow: 512, bonus: 4000, note: "Your lamp barely reaches. The riches are here." }
+        { name: "Topsoil", danger: 1, fromRow: 1, bonus: 0 },
+        { name: "Clay beds", danger: 1.3, fromRow: 41, bonus: 100 },
+        { name: "Sandstone", danger: 1.8, fromRow: 91, bonus: 300 },
+        { name: "Basalt", danger: 2.4, fromRow: 216, bonus: 800 },
+        { name: "Drowned Galleries", danger: 3.2, fromRow: 256, bonus: 1500, note: "Water everywhere. Mind your cargo." },
+        { name: "Frozen Deep", danger: 4.2, fromRow: 320, bonus: 2000, note: "Icicles, thin ice and freezing water. Walk softly." },
+        { name: "Oil Fields", danger: 5.6, fromRow: 384, bonus: 2600, note: "Petroleum and hot rock. Do not mix." },
+        { name: "Shattered Depths", danger: 7.5, fromRow: 448, bonus: 3200, note: "Everything here is cracked." },
+        { name: "The Dark", danger: 10, fromRow: 512, bonus: 4000, note: "Your lamp barely reaches. The riches are here." }
     ],
 
     // The mines under the basalt, top to bottom, each from its row to the next one's. Every cave,
@@ -140,28 +147,28 @@ export const config = {
         {
             rock: "marble", beds: ["schist", "chalk"], fromRow: 255, caves: 26, caveSize: [30, 90], flooded: 0.6, shafts: 6, water: 12, sand: 14,
             voids: { cracks: 8, chasms: 2, combs: 4, slices: 4, seams: 6 },
-            gas: 10, crumbly: 55, rubble: 55, boulders: 60, fractures: 65, rooms: ["sunkenHall", "sandTreasury", "cistern", "boiler", "geode"]
+            gas: 10, crumbly: 55, rubble: 55, boulders: 60, fractures: 65, rooms: ["sunkenHall", "sandTreasury", "cistern", "boiler", "geode", "saltStalls", "lockGates", "wishingWell", "sieve"]
         },
         {
             rock: "permafrost", beds: ["shale", "conglomerate"], fromRow: 319, caves: 22, caveSize: [25, 70], shafts: 20, iceFloors: true, ice: 45,
             flooded: 0.45, icicles: 260, voids: { cracks: 10, chasms: 4, combs: 5, slices: 6, seams: 3 },
-            water: 6, sand: 8, crumbly: 65, rubble: 65, boulders: 70, fractures: 35, rooms: ["iceRink", "iceBridge", "icicleHall", "frozenLake", "crevasse", "geode", "chimney"]
+            water: 6, sand: 8, crumbly: 65, rubble: 65, boulders: 70, fractures: 35, rooms: ["iceRink", "iceBridge", "icicleHall", "frozenLake", "crevasse", "geode", "chimney", "skiJump"]
         },
         {
             rock: "tarstone", beds: ["shale", "sandrock"], fromRow: 383, caves: 20, caveSize: [25, 75], shafts: 8, hot: 22, gas: 28, oil: 34,
             voids: { cracks: 10, chasms: 3, combs: 8, slices: 4, seams: 4 },
-            crumbly: 70, rubble: 75, boulders: 80, fractures: 80, rooms: ["tarPit", "tarFurnace", "derrick", "furnace", "gasLarder"]
+            crumbly: 70, rubble: 75, boulders: 80, fractures: 80, rooms: ["tarPit", "tarFurnace", "derrick", "furnace", "gasLarder", "magazine", "barrow", "foundry"]
         },
         {
             rock: "gneiss", beds: ["schist", "quartzite"], fromRow: 447, caves: 28, caveSize: [25, 75], shafts: 10, sand: 10, gas: 10,
             voids: { cracks: 18, chasms: 4, combs: 5, slices: 10, seams: 2 },
-            crumbly: 80, rubble: 85, boulders: 100, fractures: 250, rooms: ["crackedSpan", "rubbleGallery", "boulderShelf", "boulderRun", "lockbox"]
+            crumbly: 80, rubble: 85, boulders: 100, fractures: 250, rooms: ["crackedSpan", "rubbleGallery", "boulderShelf", "boulderRun", "lockbox", "saltStalls", "anvil", "pegboard", "bellTower"]
         },
         {
             rock: "darkstone", beds: ["quartzite", "conglomerate"], fromRow: 511, caves: 17, caveSize: [25, 85], shafts: 12, lamp: 0.5, hot: 24,
             voids: { cracks: 10, chasms: 2, combs: 5, slices: 5, seams: 3 },
             gas: 24, sand: 16, water: 8, crumbly: 95, rubble: 95, boulders: 120, fractures: 120,
-            rooms: ["lockbox", "geode", "firingRange", "clayTrap", "furnace"]
+            rooms: ["lockbox", "geode", "firingRange", "clayTrap", "furnace", "anvil", "barrow", "plankWalk", "foundry"]
         }
     ],
 
@@ -177,7 +184,7 @@ export const config = {
     // the roof down every `collapseEvery` cells.
     critters: {
         everyMs: 3500, most: 1,
-        everyRows: 48,              // and no more than one in each such stretch of depth: three screens
+        everyRows: 34,              // and no more than one in each such stretch of depth: under three screens
         near: 8, far: 14, despawn: 28, cooldownMs: 1200, push: 9, hop: 7,
         kinds: [
             { key: "worm", rows: [60, 260], stepMs: 420, length: 5, hits: 3, life: 45, damage: 0 },
@@ -228,20 +235,20 @@ export const config = {
     // What the robot takes home. Minerals come in veins and are the daily bread; gems are rare finds.
     // Saves hold the positions in this list: add at the end.
     gems: [
-        { key: "quartz", name: "Quartz", value: 10, count: 100, fromRow: 1, toRow: 120, color: 0xf1f5f9 },
-        { key: "amethyst", name: "Amethyst", value: 25, count: 90, fromRow: 30, toRow: 170, color: 0xb266ff },
-        { key: "emerald", name: "Emerald", value: 55, count: 70, fromRow: 80, toRow: 220, color: 0x2ecc71 },
-        { key: "ruby", name: "Ruby", value: 110, count: 64, fromRow: 140, toRow: 254, color: 0xff3b4e },
-        { key: "diamond", name: "Diamond", value: 230, count: 52, fromRow: 200, toRow: 254, color: 0x6ff3ff },
-        { key: "coal", name: "Coal", mineral: true, value: 4, count: 600, fromRow: 1, toRow: 100, color: 0x26262b },
-        { key: "copper", name: "Copper", mineral: true, value: 7, count: 520, fromRow: 16, toRow: 140, color: 0xd9773f },
-        { key: "iron", name: "Iron", mineral: true, value: 13, count: 480, fromRow: 70, toRow: 200, color: 0xa8482f },
-        { key: "silver", name: "Silver", mineral: true, value: 25, count: 320, fromRow: 120, toRow: 254, color: 0xc9d3dc },
-        { key: "gold", name: "Gold", mineral: true, value: 48, count: 180, fromRow: 180, toRow: 254, color: 0xffc933 },
+        { key: "quartz", name: "Quartz", value: 7, count: 100, fromRow: 1, toRow: 120, color: 0xf1f5f9 },
+        { key: "amethyst", name: "Amethyst", value: 18, count: 90, fromRow: 30, toRow: 170, color: 0xb266ff },
+        { key: "emerald", name: "Emerald", value: 39, count: 70, fromRow: 80, toRow: 220, color: 0x2ecc71 },
+        { key: "ruby", name: "Ruby", value: 77, count: 64, fromRow: 140, toRow: 254, color: 0xff3b4e },
+        { key: "diamond", name: "Diamond", value: 161, count: 52, fromRow: 200, toRow: 254, color: 0x6ff3ff },
+        { key: "coal", name: "Coal", mineral: true, value: 3, count: 600, fromRow: 1, toRow: 100, color: 0x26262b },
+        { key: "copper", name: "Copper", mineral: true, value: 5, count: 520, fromRow: 16, toRow: 140, color: 0xd9773f },
+        { key: "iron", name: "Iron", mineral: true, value: 9, count: 480, fromRow: 70, toRow: 200, color: 0xa8482f },
+        { key: "silver", name: "Silver", mineral: true, value: 18, count: 320, fromRow: 120, toRow: 254, color: 0xc9d3dc },
+        { key: "gold", name: "Gold", mineral: true, value: 34, count: 180, fromRow: 180, toRow: 254, color: 0xffc933 },
         // Only in the deep mines.
-        { key: "platinum", name: "Platinum", mineral: true, value: 80, count: 800, fromRow: 256, toRow: 574, color: 0xbfe8df },
-        { key: "opal", name: "Opal", value: 330, count: 90, fromRow: 256, toRow: 446, color: 0xff8ad1 },
-        { key: "starstone", name: "Starstone", value: 650, count: 90, fromRow: 390, toRow: 574, color: 0xffe066 }
+        { key: "platinum", name: "Platinum", mineral: true, value: 56, count: 800, fromRow: 256, toRow: 574, color: 0xbfe8df },
+        { key: "opal", name: "Opal", value: 231, count: 90, fromRow: 256, toRow: 446, color: 0xff8ad1 },
+        { key: "starstone", name: "Starstone", value: 455, count: 90, fromRow: 390, toRow: 574, color: 0xffe066 }
     ],
 
     generation: {
@@ -324,11 +331,12 @@ export const config = {
         vaultGems: [3, 5]
     },
 
-    // Scripted rooms (layouts.js) are laid band by band, ahead of the robot, in rock not yet seen.
+    // Scripted places (layouts.js) are laid band by band, ahead of the robot, in rock not yet seen.
     places: {
-        cellsPerPlace: 600,     // the density aimed for
+        cellsPerPlace: 250,     // the density aimed for; the map is full a little before that
+        gemShare: 0.55,         // of the gem spots drawn in a place, those that get one
         bandRows: 16,
-        fromRow: 60,            // none above
+        fromRow: 40,            // none above
         ahead: 30               // rows below the robot laid in advance, further than it can see
     },
 

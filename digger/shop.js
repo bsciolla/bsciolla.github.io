@@ -3,11 +3,13 @@ import { config } from "./config.js";
 import { stats } from "./robot.js";
 import { isBase } from "./world.js";
 
-export const tracks = ["motors", "drill", "cargo", "hull", "shocks", "jump", "claws", "jetpack", "laser", "lamp", "shield"];
+export const tracks = ["motors", "drill", "cargo", "hull", "armour", "shocks", "jump", "claws", "jetpack", "laser", "lamp", "shield"];
 
 // The rows of the two menus, from the top.
 export const baseRows = ["repair", ...tracks, ...Object.keys(config.items)];
-export const pauseRows = ["continue", "rescue", "newWorld"];
+// The rows that start over, with the difficulty of each. They are confirmed before anything happens.
+export const newGames = { newWorld: "normal", newHard: "hard", newNightmare: "nightmare" };
+export const pauseRows = ["continue", "rescue", ...Object.keys(newGames)];
 
 const pageRows = 5;     // how far Page Up and Page Down go
 // The keys that move through a menu: held down, they repeat.
@@ -86,7 +88,7 @@ export function createMenu() {
 }
 
 // Handles a KeyboardEvent.key. `used` keys must not drive the robot; `action`, "rescue" or
-// "newWorld", is for the caller to carry out.
+// one that starts over, is for the caller to carry out.
 export function menuKey(menu, robot, key) {
     closeIfAway(menu, robot);
     if (key === "Escape") {
@@ -122,7 +124,7 @@ function pauseKey(menu, key) {
 
     const row = pauseRows[menu.choice];
     // A new world is confirmed first: the menu stays, for whoever says no.
-    if (row !== "newWorld") menu.open = null;
+    if (!(row in newGames)) menu.open = null;
     return row === "continue" ? { used: true } : { used: true, action: row };
 }
 

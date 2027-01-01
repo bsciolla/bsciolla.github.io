@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
 import { EMPTY, ROCK, SAND, WATER, cellIndex, createWorld } from "../digger/world.js";
-import { createRobot, fireLaser, hurt, place, placeTeleporter, press, pressJump, release, releaseJump, rescue, stats, update, useKit, teleportReach } from "../digger/robot.js";
+import { createRobot, fireLaser, rules, hurt, place, placeTeleporter, press, pressJump, release, releaseJump, rescue, stats, update, useKit, teleportReach } from "../digger/robot.js";
 import { isRevealed, isVisible, look } from "../digger/fog.js";
 
 // Soil everywhere, a robot at column 10, and helpers to carve cells and let time pass.
@@ -26,10 +26,41 @@ function setup(row = 0) {
     return { world, robot, at, carve, run, tap };
 }
 
+test("damage grows with depth, tenfold at the bottom, and armour turns most of it aside", () => {
+    const taken = (row, armour) => {
+        const { world, robot } = setup(row);
+        robot.upgrades.armour = armour;
+        hurt(robot, world, 10, "rubble");   // what it takes: a full hit wrecks it, and the hull is reset
+        return robot.events.find(event => event.type === "hurt").amount;
+    };
+    const rows = config.zones.map(zone => zone.fromRow);
+    const bare = rows.map(row => taken(row, 0));
+    assert.deepEqual(bare, config.zones.map(zone => Math.round(10 * zone.danger)));
+    assert.ok(bare.every((points, n) => !n || points > bare[n - 1]));
+    assert.equal(bare.at(-1), 10 * bare[0]);
+    assert.equal(taken(rows.at(-1), 5), 18);
+    assert.equal(taken(1, 5), 2);
+});
+
+test("harder worlds multiply the damage, and their last wreck ends the game", () => {
+    for (const [difficulty, hull] of [["hard", 80], ["nightmare", 70]]) {
+        const { world, robot } = setup(1);
+        Object.assign(robot, { difficulty, lives: rules({ difficulty }).lives });
+        hurt(robot, world, 10, "rubble");
+        assert.equal(robot.hull, hull, difficulty);
+        const { lives } = config.difficulties[difficulty];
+        for (let n = 1; n <= lives; n++) {
+            assert.equal(hurt(robot, world, 1000, "rubble"), true);
+            assert.equal(robot.events.some(event => event.type === "gameover"), n === lives);
+        }
+        assert.equal(robot.lives, 0);
+    }
+});
+
 test("upgrade levels set the robot's abilities", () => {
     const robot = createRobot();
     assert.deepEqual(stats(robot), {
-        moveMs: 188, hitMs: 180, hitPower: 1, cargoSize: 12, maxHull: 100, safeFall: 6, jumpHeight: 2.3, gripTime: 0, jetTime: 0, jetUses: 0, gripUses: 0, wallJumps: 0, laserShots: 0,
+        moveMs: 188, hitMs: 180, hitPower: 1, cargoSize: 12, maxHull: 100, armour: 1, safeFall: 6, jumpHeight: 2.3, gripTime: 0, jetTime: 0, jetUses: 0, gripUses: 0, wallJumps: 0, laserShots: 0,
         burnPerSecond: 8, near: 4, far: 8
     });
 });

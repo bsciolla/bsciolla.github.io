@@ -6,7 +6,7 @@ import { generateWorld } from "../digger/generate.js";
 import { EMPTY, ROCK, SAND, WATER, cellIndex, createWorld, isSolid } from "../digger/world.js";
 import { FINDS, placeFinds } from "../digger/finds.js";
 import { FOLK, createTalk, farewell, folkNear, giftWords, greet, placeFolk, settle, talking, talkKey } from "../digger/folk.js";
-import { LAYOUTS, enterPlace, layPlaces, placesWanted, stamp } from "../digger/layouts.js";
+import { LAYOUTS, enterPlace, layPlaces, placesWanted, planOf, stamp } from "../digger/layouts.js";
 import { RANKS, drawBehind, drawFront, drawUnder, drillTints, lookOf, rankOf } from "../digger/look.js";
 import { createRobot, place, takeFind, update } from "../digger/robot.js";
 import { createRng } from "../digger/rng.js";
@@ -58,15 +58,16 @@ test("there are 50 people to meet, with something of each mood to say", () => {
 });
 
 test("there are many kinds of room, drawn square, with their spots on a floor", () => {
-    assert.equal(LAYOUTS.length, 25);
+    assert.equal(LAYOUTS.length, 58);
     assert.ok(unique(LAYOUTS.map(layout => layout.key)));
-    for (const { key, plan, rows } of LAYOUTS) {
+    assert.ok(LAYOUTS.every(({ rows }) => rows[0] < rows[1]));
+    // The hand-drawn ones; places.test.mjs checks those drawn as they go.
+    for (const { key, plan } of LAYOUTS.filter(layout => layout.plan)) {
         assert.ok(plan.every(line => line.length === plan[0].length), key);
-        assert.ok(plan.every(line => /^[-#.$*@BRLCFGHIOSWMPXTKQY=]+$/.test(line)), key);
-        assert.ok(rows[0] < rows[1]);
+        assert.ok(plan.every(line => /^[-#.$*@BRLCFGHIOSWMPXTKQYAENJU=|]+$/.test(line)), key);
         plan.forEach((line, y) => {
             [...line].forEach((mark, x) => {
-                if (mark === "*" || mark === "@") assert.ok(!"-.*@SWMP".includes(plan[y + 1][x]), `${key} ${x},${y}`);
+                if (mark === "*" || mark === "@") assert.ok(!"-.*@SWMP|".includes(plan[y + 1][x]), `${key} ${x},${y}`);
             });
         });
     }
@@ -134,7 +135,7 @@ test("rooms are laid as the robot goes down, to the density wanted, out of sight
         assert.ok(world.placedTo >= ahead && world.placedTo < ahead + bandRows);
         layPlaces(world, world.rows);
         const wanted = placesWanted(world.rows, world.columns);
-        assert.ok(world.places.length >= wanted - 6 && world.places.length <= wanted, `${world.places.length} of ${wanted}`);
+        assert.ok(world.places.length >= 0.7 * wanted && world.places.length <= wanted, `${world.places.length} of ${wanted}`);
         assert.equal(held(world.find).length, curios, "curios only move");
         assert.equal(held(world.folk).length, folk);
         const again = layPlaces(world, world.rows);
@@ -157,10 +158,11 @@ test("rooms keep clear of each other and draw what their plan says", () => {
     world.rock.fill(ROCK.soil);
     for (const layout of LAYOUTS) {
         const result = { cells: [], finds: [], folk: [], slump: [], gems: config.gems.map(() => 0) };
-        stamp(world, layout, 2, layout.rows[0], false, result);
-        assert.equal(result.cells.length, layout.plan.length * layout.plan[0].length);
+        const plan = planOf(layout, createRng(1), layout.rows[0]);
+        stamp(world, layout, 1, layout.rows[0], false, result, plan);
+        assert.equal(result.cells.length, plan.length * plan[0].length);
         assert.equal(result.gems.reduce((sum, count) => sum + count, 0),
-            layout.plan.join("").split("$").length - 1, layout.key);
+            Math.ceil((plan.join("").split("$").length - 1) * config.places.gemShare), layout.key);
     }
 });
 

@@ -31,6 +31,7 @@ test("each level of each track has its price, and there is none past the last", 
         assert.equal(prices.length, levels, track);
 
         const { robot } = setup();
+        robot.money = 20000;
         for (const cost of prices) {
             assert.equal(upgradeCost(robot, track), cost, track);
             assert.equal(buy(robot, track), true);
@@ -38,7 +39,7 @@ test("each level of each track has its price, and there is none past the last", 
         assert.equal(upgradeCost(robot, track), null);
         assert.equal(buy(robot, track), false);
         assert.equal(robot.upgrades[track], levels);
-        assert.equal(robot.money, 10000 - prices.reduce((sum, cost) => sum + cost));
+        assert.equal(robot.money, 20000 - prices.reduce((sum, cost) => sum + cost));
     }
 });
 
@@ -152,8 +153,13 @@ test("the pause menu takes every key, and Enter picks a row", () => {
     menuKey(menu, robot, "Escape");
     assert.equal(menu.choice, 0);
     menuKey(menu, robot, "ArrowUp");
-    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true, action: "newWorld" });
+    assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true, action: "newNightmare" });
     assert.equal(menu.open, "pause", "still paused if the new world is not confirmed");
+    for (const action of ["newHard", "newWorld"]) {
+        menuKey(menu, robot, "ArrowUp");
+        assert.deepEqual(menuKey(menu, robot, "Enter"), { used: true, action });
+        assert.equal(menu.open, "pause");
+    }
     assert.equal(robot.money, 10000);
 });
 

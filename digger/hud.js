@@ -6,14 +6,16 @@ import { FINDS } from "./finds.js";
 import { folkAt, giftWords, talking } from "./folk.js";
 import { RANKS, rankOf } from "./look.js";
 import {
-    baseRows, canShop, pauseRows, repairOffer, rescueFee, tracks, upgradeCost
+    baseRows, canShop, pauseRows, repairOffer, rescueFee, newGames, tracks, upgradeCost
 } from "./shop.js";
 
 const names = {
-    repair: "Repair", motors: "Motors", drill: "Drill", cargo: "Cargo", hull: "Hull",
+    repair: "Repair", motors: "Motors", drill: "Drill", cargo: "Cargo", hull: "Hull", armour: "Armour",
     shocks: "Shock absorbers", jump: "Jump", claws: "Climbing claws", jetpack: "Jetpack", laser: "Mining laser", teleporter: "Teleporter pair", lamp: "Lamp", shield: "Heat shield",
     kit: "Repair kit", charge: "Charge", ladder: "Ladder", plateau: "Plateau",
-    continue: "Continue", rescue: "Call rescue", newWorld: "New world"
+    continue: "Continue", rescue: "Call rescue", newWorld: "New world",
+    newHard: "New hard world",
+    newNightmare: "New nightmare world"
 };
 // What a level of the claws does on walls: sliding time, jumps, and uses before the base.
 const many = n => n === Infinity ? "∞" : n;
@@ -25,7 +27,7 @@ const drillLevel = level => `${config.upgrades.drill[level]} ms a hit`
     + (config.drillPower[level] > 1 ? ` ×${config.drillPower[level]}` : "");
 // What the values of each upgrade count.
 const units = {
-    motors: "ms per cell", drill: "ms per hit", cargo: "finds", hull: "points",
+    motors: "ms per cell", drill: "ms per hit", cargo: "finds", hull: "points", armour: "damage reduction",
     shocks: "cells of safe fall", jump: "cells high", claws: "(walls)", jetpack: "ms thrust (D twice)", laser: "shots (F)", lamp: "sight", shield: "per s on hot rock"
 };
 const itemEffects = {
@@ -75,6 +77,7 @@ function describe(robot, row) {
         const uses = config.uses[row];
         const show = n => {
             const value = Array.isArray(values[n]) ? values[n].join("/") : values[n];
+            if (row === "armour") return `×${value}`;
             if (!uses || !n) return value;
             return `${value}×${uses[n] === Infinity ? "∞" : uses[n]}`;
         };
@@ -284,6 +287,10 @@ export function createHud(app, { touch = false } = {}) {
         return note;
     });
     notes[pauseRows.indexOf("newWorld")].text = "map, money and upgrades are lost";
+    for (const [name, { damage, lives }] of Object.entries(config.difficulties)) {
+        const row = pauseRows.find(row => newGames[row] === name);
+        notes[pauseRows.indexOf(row)].text = `damage ×${damage}, ${lives === 1 ? "1 life" : `${lives} lives`}`;
+    }
     const pauseKeys = label(pausePanel, pauseWidth / 2, pauseHeight - 24, 13);
     pauseKeys.anchor.set(0.5, 0);
     pauseKeys.tint = grey;
@@ -309,9 +316,11 @@ export function createHud(app, { touch = false } = {}) {
         laid.text += ` · Curios ${robot.found.length} · Met ${robot.met.length}`
             + ` · ${RANKS[rankOf(robot)].name}`;
         // What is left of the things with a limited number of uses.
-        const { jetUses, gripUses, laserShots } = stats(robot);
+        const { armour, jetUses, gripUses, laserShots } = stats(robot);
         const left = (most, used) => most === Infinity ? "∞" : Math.max(0, most - used);
         charged.text = [
+            robot.difficulty !== "normal" && robot.difficulty.toUpperCase(),
+            `Damage reduction ×${armour}`,
             jetUses && `Jetpack ${left(jetUses, robot.jetUsed)}`,
             gripUses && `Claws ${left(gripUses, robot.gripUsed)}`,
             laserShots && `Laser ${left(laserShots, robot.laserUsed)}`

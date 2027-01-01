@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
-import { EMPTY, ROCK, SAND, cellIndex, createWorld } from "../digger/world.js";
+import { EMPTY, ROCK, SAND, cellIndex, createWorld, dangerAt } from "../digger/world.js";
 import { createRobot, place, update } from "../digger/robot.js";
 import { createHazards, updateHazards } from "../digger/hazards.js";
 import { addCritter, createCritters, mayEnter, updateCritters } from "../digger/critters.js";
@@ -54,7 +54,7 @@ test("a surface animal shoves the robot and goes on, without harm; a deep one hu
         world.random = () => 0.5;   // straight on
         const critter = addCritter(critters, key, 28, row, [1, 0]);
         run(1500);
-        assert.equal(robot.hull, 100 - lost, key);
+        assert.equal(robot.hull, 100 - Math.round(lost * dangerAt(row)), key);
         assert.ok(robot.x > 30.8, `shoved to ${robot.x}`);
         assert.ok(!critter.gone);
     }

@@ -7,8 +7,8 @@ import { generateWorld } from "./generate.js";
 import { createFluids, updateFluids, wake, wakeAll } from "./fluids.js";
 import { createHazards, notice, updateHazards } from "./hazards.js";
 import { createCritters, updateCritters } from "./critters.js";
-import { closeIfAway, createMenu, menuKey, repairAll, scrollKeys } from "./shop.js";
-import { clearSave, loadGame, saveGame } from "./save.js";
+import { closeIfAway, createMenu, menuKey, repairAll, scrollKeys, newGames } from "./shop.js";
+import { clearSave, loadGame, saveGame, takeDifficulty } from "./save.js";
 import { createTalk, folkNear, greet, settle, showFind, askReplace, talking, talkKey } from "./folk.js";
 import { enterPlace, layPlaces } from "./layouts.js";
 import { createRenderer } from "./render.js";
@@ -38,7 +38,7 @@ async function start() {
     const saved = loadGame(storage);
     const resumed = saved?.world;   // none for a new game, or one saved when maps were shallower
     const world = resumed ?? generateWorld(Math.floor(Math.random() * 2 ** 32));
-    const robot = saved?.robot ?? createRobot();
+    const robot = saved?.robot ?? createRobot(takeDifficulty(storage));
     const fluids = createFluids();
     if (resumed) wakeAll(fluids, world);
     const hazards = createHazards();
@@ -58,10 +58,18 @@ async function start() {
     if (saved && !resumed) hud.announce("The mine goes much deeper now: a new map, the same robot.");
 
     let running = true;
-    const newWorld = () => {
+    const newWorld = difficulty => {
         running = false;   // or it could save the old world again before the reload
-        clearSave(storage);
+        clearSave(storage, difficulty);
         location.reload();
+    };
+
+    const warning = difficulty => {
+        const lost = "The map, your money and your upgrades will be lost.";
+        if (difficulty === "normal") return `Start a new world? ${lost}`;
+        const { damage, lives } = config.difficulties[difficulty];
+        return `Start a ${difficulty} world? Damage is ×${damage}, and `
+            + (lives === 1 ? "the first wreck" : `wreck number ${lives}`) + ` ends the game for good. ${lost}`;
     };
 
     // A key, from the keyboard or standing for a tap. `prevent` keeps the browser from using it too.
@@ -84,8 +92,8 @@ async function start() {
         if (used) {
             releaseAll(robot);
             if (action === "rescue") rescue(robot, world);
-            else if (action === "newWorld") {
-                if (confirm("Start a new world? The map, your money and your upgrades will be lost.")) newWorld();
+            else if (action in newGames) {
+                if (confirm(warning(newGames[action]))) newWorld(newGames[action]);
             } else if (robot.money !== money || robot.hull !== hull) save();
         } else if (direction) {
             press(robot, direction);
@@ -162,7 +170,8 @@ async function start() {
         for (let i = 0; i < robot.events.length; i++) {
             const event = robot.events[i];
             if (event.type === "gameover") {
-                newWorld();
+                if (robot.difficulty !== "normal") alert(`That was your last life. A new ${robot.difficulty} world begins.`);
+                newWorld(robot.difficulty);
                 return;
             }
             if (event.type === "opened") {

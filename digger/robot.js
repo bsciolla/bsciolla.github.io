@@ -2,7 +2,7 @@
 // the world, while drilling, gems and dangers go by cells.
 import { config } from "./config.js";
 import {
-    EMPTY, FLOOR, LADDER, PLATEAU, ROCK, SAND, WATER, breakCell, build, cellIndex, hitCell, isBase, isBuilt, isInside, isLiquid, isSolid,
+    EMPTY, FLOOR, LADDER, PLATEAU, ROCK, SAND, WATER, breakCell, build, cellIndex, dangerAt, hitCell, isBase, isBuilt, isInside, isLiquid, isSolid,
     liftAt, materialAt, mineAt
 } from "./world.js";
 import { FINDS } from "./finds.js";
@@ -16,7 +16,11 @@ const longestStep = 8;     // ms of movement worked out at a time
 
 const home = () => Math.floor((config.baseFirstColumn + config.baseLastColumn) / 2);
 
-export function createRobot() {
+// What the difficulty chosen for a world changes.
+export const rules = robot => config.difficulties[robot.difficulty]
+    ?? { damage: 1, lives: config.lives };
+
+export function createRobot(difficulty = "normal") {
     const robot = {
         x: 0,              // centre of its body, in cells: 3.5 is the middle of column 3
         y: 0,
@@ -55,12 +59,13 @@ export function createRobot() {
         dig: null,         // { index, material, elapsed, blocked } while drilling
         cells: [],         // the cells it took up after its last move
         atBase: true,
+        difficulty,        // chosen with a new world, for good
         hull: config.upgrades.hull[0],
-        lives: config.lives,
+        lives: rules({ difficulty }).lives,
         cargo: [],         // gem ids on board
         money: 0,
         flashMs: 0,        // while above 0, the cargo counter flashes: a gem was refused
-        upgrades: { motors: 0, drill: 0, cargo: 0, hull: 0, shocks: 0, jump: 0, claws: 0, jetpack: 0, laser: 0, lamp: 0, shield: 0 },
+        upgrades: { motors: 0, drill: 0, cargo: 0, hull: 0, armour: 0, shocks: 0, jump: 0, claws: 0, jetpack: 0, laser: 0, lamp: 0, shield: 0 },
         items: { kit: 0, charge: 0, ladder: 0, plateau: 0, teleporter: 0 },
         waterMs: 0,        // time spent in water since a gem was last washed away
         heat: 0,           // fraction of a hull point burnt but not yet taken
@@ -111,6 +116,7 @@ export function stats(robot) {
         hitPower: config.drillPower[levels.drill],
         cargoSize: values.cargo[levels.cargo],
         maxHull: values.hull[levels.hull],
+        armour: values.armour[levels.armour],
         safeFall: values.shocks[levels.shocks],
         jumpHeight: values.jump[levels.jump],
         gripTime: values.claws[levels.claws],
@@ -742,9 +748,11 @@ function burn(robot, world, ms) {
     hurt(robot, world, points, "heat");
 }
 
-// Takes hull points. A wrecked robot loses a life and is rescued; true if that happened.
+// Takes hull points: more of them the deeper the zone, fewer the better the armour, and one at least.
+// A wrecked robot loses a life and is rescued; true if that happened.
 export function hurt(robot, world, amount, cause) {
     if (amount <= 0) return false;
+    amount = Math.max(1, Math.round(amount * rules(robot).damage * dangerAt(robot.row) / stats(robot).armour));
     robot.hull -= amount;
     robot.events.push({ type: "hurt", index: cellIndex(world, robot.column, robot.row), amount, cause });
     if (robot.hull > 0) return false;
@@ -753,7 +761,7 @@ export function hurt(robot, world, amount, cause) {
     robot.events.push({ type: "wrecked" });
     rescue(robot, world, true);
     if (robot.lives <= 0) {
-        if (config.permadeath) robot.events.push({ type: "gameover" });
+        if (config.permadeath || robot.difficulty !== "normal") robot.events.push({ type: "gameover" });
         else robot.lives = config.lives;   // while debugging, lives refill
     }
     return true;

@@ -1,17 +1,21 @@
-// Scripted rooms: hand-drawn set pieces, each with one mechanical idea. None is there at first: they
-// are laid in unseen rock as the robot goes down, as many as config.places asks for.
+// Scripted places: hand-drawn rooms here, each with one mechanical idea, and the geological formations
+// of formations.js and buildings of structures.js, drawn afresh each time. None is there at first:
+// they are laid in unseen rock as the robot goes down, as many as config.places asks for.
 //
 //   #  rock of the layer     .  open air           $  gem in the rock     *  a curio     @  someone
 //   B  boulder    R  rubble     L  loose earth    C  cracked earth    F  fractured rock
 //   G  gas shale  H  hot rock   I  ice            O  obsidian
 //   X  icicle     T  thin ice   K  chalk blocks    Q  quartzite    Y  slate
-//   =  a plateau  -  the ground as it was, so that no room need be a box
+//   =  a plateau  |  a ladder   -  the ground as it was, so that no room need be a box
+//   A  sandrock   E  shale      N  granite      J  limestone     U  conglomerate
 //   S  sand       W  water      M  clay that pours     P  petroleum
 //
 // `rows` are where the top of the plan may go. A liquid or sand is walled in by the plan itself.
 import { config } from "./config.js";
-import { EMPTY, FLOOR, OIL, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isInside, PLAIN as plain, mineAt, ramp } from "./world.js";
+import { EMPTY, FLOOR, LADDER, OIL, PLATEAU, ROCK, SAND, SLUMP, WATER, cellIndex, isInside, PLAIN as plain, mineAt, ramp } from "./world.js";
 import { createRng } from "./rng.js";
+import { FORMATIONS } from "./formations.js";
+import { STRUCTURES } from "./structures.js";
 
 export const LAYOUTS = [
     {
@@ -45,7 +49,7 @@ export const LAYOUTS = [
     },
     {
         // An hourglass: pull the plug and the top bulb buries the bottom one, gems and all.
-        key: "sandHopper", name: "The Sand Hopper", rows: [110, 135], plan: [
+        key: "sandHopper", name: "The Sand Hopper", rows: [95, 190], plan: [
             "--KKKKKKKKK--",
             "--KSSSSSSSK--",
             "---KSSSSSK---",
@@ -99,7 +103,7 @@ export const LAYOUTS = [
     },
     {
         // Two crossing flights of loose earth over one another: take a step, lose the one above.
-        key: "looseStairs", name: "The Loose Stairs", rows: [62, 90], plan: [
+        key: "looseStairs", name: "The Loose Stairs", rows: [45, 110], plan: [
             "--##.......##--",
             "-#...........#-",
             "#LL.........LL#",
@@ -368,13 +372,185 @@ export const LAYOUTS = [
             "---##.$$$.#--",
             "----#######--"
         ]
-    }
+    },
+    {
+        // Pillars under a cracked roof: every one drilled brings more of it down.
+        key: "saltStalls", name: "The Salt Stalls", rows: [90, 200], plan: [
+            "--FFFFFFFFFFFFFFFF--",
+            "--FFFFFFFFFFFFFFFF--",
+            "#..J...J...J...J...#",
+            "...J...J...J...J....",
+            "...J.*.J...J.@.J....",
+            "##$$###$$###$$###$##"
+        ]
+    },
+    {
+        // Three basins in steps over their own gems: breach one and it fills what is below.
+        key: "lockGates", name: "The Lock Gates", rows: [110, 200], plan: [
+            "...............---",
+            "#WWWW#.........---",
+            "#WWWW#.........---",
+            "#$$$$#WWWW#....---",
+            "-----#WWWW#....---",
+            "-----#$$$$#WWWW#..",
+            "----------#WWWW#..",
+            "----------#$$$$#*.",
+            "----------########"
+        ]
+    },
+    {
+        // A great weight on two cracked legs. The gems are right under it.
+        key: "anvil", name: "The Anvil", rows: [120, 230], plan: [
+            "--FFFFFFFFFF--",
+            "--FFNNNNNNFF--",
+            "--FF......FF--",
+            "...F......F...",
+            "...F..*...F...",
+            "###$$$##$$$###"
+        ]
+    },
+    {
+        // Shelves of gas shale packed with gems: one charge sets off the lot.
+        key: "magazine", name: "The Powder Magazine", rows: [150, 240], plan: [
+            "JJJJJJJJJJJJJJ",
+            "J$G$G$G$G$G$GJ",
+            "J............J",
+            "JGG.GG.GG.GG.J",
+            "J$$.$$.$$.$$.J",
+            ".....*.......J",
+            "JJJJJJJJJJJJJJ"
+        ]
+    },
+    {
+        // Boulders on stubs over a field of pegs, and the prizes where they all end up.
+        key: "pegboard", name: "The Peg Board", rows: [130, 220], plan: [
+            "--B..B..B..B--",
+            "--#..#..#..#--",
+            "..............",
+            "..N...N...N...",
+            "..............",
+            "....N...N...N.",
+            "..............",
+            "..N...N...N...",
+            "......*.......",
+            "###$$$##$$$###"
+        ]
+    },
+    {
+        // Baths of pouring clay on rotten floors, over a dry cellar.
+        key: "mudBaths", name: "The Mud Baths", rows: [55, 180], plan: [
+            "..................",
+            ".*..........@.....",
+            "##MMMM##MMMM##MM##",
+            "##MMMM##MMMM##MM##",
+            "##CC####CC####C###",
+            "#................#",
+            "#$$....$$$....$$$#",
+            "##################"
+        ]
+    },
+    {
+        // A dry-looking shaft with plank landings, and coins under a lot of water.
+        key: "wishingWell", name: "The Wishing Well", rows: [50, 200], plan: [
+            "--JJ....JJ--",
+            "--J......J--",
+            "--J......J--",
+            "--J===...J--",
+            "--J......J--",
+            "--J...*..J--",
+            "--J...===J--",
+            "--J......J--",
+            "--J......J--",
+            "--J===...J--",
+            "--J......J--",
+            "--JWWWWWWJ--",
+            "--JWWWWWWJ--",
+            "--J$$$$$$J--",
+            "--JJJJJJJJ--"
+        ]
+    },
+    {
+        // Down the ice with no brakes, and something glinting past the jump.
+        key: "skiJump", name: "The Ski Jump", rows: [322, 370], plan: [
+            "..................",
+            "II................",
+            "##II..............",
+            "###III............",
+            "#####IIIII....*...",
+            "##########...###..",
+            "##########...#####",
+            "##########$$$#####"
+        ]
+    },
+    {
+        // The bell is a boulder, and the beam it sits on is cracked. Ring at your own risk.
+        key: "bellTower", name: "The Bell Tower", rows: [100, 220], plan: [
+            "JJJJJJJJJ",
+            "J...B...J",
+            "J|.CCC..J",
+            "J|......J",
+            "J|......J",
+            "J|..#...J",
+            "J|......J",
+            "J|......J",
+            "J|......J",
+            "J|.....*.",
+            "JJ$$$$$JJ"
+        ]
+    },
+    {
+        // A tomb with two loads of sand over the way to it.
+        key: "barrow", name: "The Sleeper's Barrow", rows: [120, 240], plan: [
+            "---#SSSS#----#SSSS#---",
+            "---##SS##----##SS##---",
+            "JJJJJCCJJJJJJJJCCJJJJJ",
+            "......................",
+            "......................",
+            "JJJJJJJJJJFFJJJJJJJJJJ",
+            "----J$$$......$$$J----",
+            "----J$$$..*...$$$J----",
+            "----JJJJJJJJJJJJJJ----"
+        ]
+    },
+    {
+        // A floor of sand on chalk bars: every bar drilled lets a column through.
+        key: "sieve", name: "The Sieve", rows: [70, 180], plan: [
+            "-#SSSSSSSSSSSS#-",
+            "-#SSSSSSSSSSSS#-",
+            "-##K#K#K#K#K#K#-",
+            "#..............#",
+            "................",
+            "...*..........@.",
+            "#$$#$$#$$#$$#$$#"
+        ]
+    },
+    {
+        // Planks down a deep tank. The water at the bottom is kinder than it looks.
+        key: "plankWalk", name: "The Plank Walk", rows: [60, 200], plan: [
+            "................",
+            "....*...........",
+            "##====..====..##",
+            "##............##",
+            "##............##",
+            "##......=.....##",
+            "##............##",
+            "##....====....##",
+            "##............##",
+            "##............##",
+            "##WWWWWWWWWWWW##",
+            "##$$$$$$$$$$$$##",
+            "################"
+        ]
+    },
+    ...FORMATIONS,
+    ...STRUCTURES
 ];
 
 const rocks = {
     B: ROCK.boulder, R: ROCK.rubble, L: ROCK.loose, C: ROCK.crumbly, G: ROCK.gas, H: ROCK.hot, I: ROCK.ice,
     O: ROCK.obsidian,
-    X: ROCK.icicle, T: ROCK.thinice, K: ROCK.chalk, Q: ROCK.quartzite, Y: ROCK.slate
+    X: ROCK.icicle, T: ROCK.thinice, K: ROCK.chalk, Q: ROCK.quartzite, Y: ROCK.slate,
+    A: ROCK.sandrock, E: ROCK.shale, N: ROCK.granite, J: ROCK.limestone, U: ROCK.conglomerate
 };
 const fluids = { S: SAND, W: WATER, M: SLUMP, P: OIL };
 const open = ".*@";
@@ -394,11 +570,17 @@ function gemFor(world, column, row, turn) {
     return fitting[0]?.id ?? 1;
 }
 
-// Draws a plan into the map with its top left corner at (left, top), mirrored or not.
-export function stamp(world, layout, left, top, mirrored, result) {
-    const width = layout.plan[0].length;
-    let turn = 0;
-    layout.plan.forEach((line, y) => {
+// The lines of a place, drawn for about the row given if it isn't drawn by hand.
+export const planOf = (layout, random, row) => layout.plan ?? layout.draw(random, row);
+
+// Draws a plan into the map with its top left corner at (left, top), mirrored or not. Of its `$`,
+// config.places.gemShare get a gem. Gems already in plain rock that stays are left there.
+export function stamp(world, layout, left, top, mirrored, result, plan = planOf(layout, createRng(world.seed), top)) {
+    const width = plan[0].length;
+    const { gemShare } = config.places;
+    let spots = 0;
+    let laid = 0;
+    plan.forEach((line, y) => {
         for (let x = 0; x < width; x++) {
             const mark = line[mirrored ? width - 1 - x : x];
             const column = left + x;
@@ -409,47 +591,72 @@ export function stamp(world, layout, left, top, mirrored, result) {
             world.fluid[index] = 0;
             world.crack[index] = 0;
             world.built[index] = 0;
-            world.gem[index] = 0;
-            if (open.includes(mark) || mark in fluids || mark === "=") {
+            if (open.includes(mark) || mark in fluids || mark === "=" || mark === "|") {
+                world.gem[index] = 0;
                 world.rock[index] = EMPTY;
                 if (mark === "=") world.built[index] = PLATEAU;
+                if (mark === "|") world.built[index] = LADDER;
                 if (mark in fluids) world.fluid[index] = fluids[mark];
                 if (mark === "M") result.slump.push(index);
                 if (mark === "*") result.finds.push(index);
                 if (mark === "@") result.folk.push(index);
             } else if (mark in rocks) {
                 world.rock[index] = rocks[mark];
+                if (!plain.has(rocks[mark])) world.gem[index] = 0;
             } else {
-                if (!plain.has(world.rock[index])) world.rock[index] = layerRock(row);
+                if (!plain.has(world.rock[index])) {
+                    world.rock[index] = layerRock(row);
+                    world.gem[index] = 0;
+                }
                 if (mark === "F") world.crack[index] = 1;
-                if (mark === "$") {
-                    const id = gemFor(world, column, row, turn++);
+                if (mark === "$" && Math.ceil(++spots * gemShare) > laid) {
+                    const id = gemFor(world, column, row, laid++);
                     world.gem[index] = id;
                     result.gems[id - 1]++;
                 }
             }
         }
     });
-    world.places.push({ key: layout.key, left, top, width, height: layout.plan.length, seen: false });
+    world.places.push({ key: layout.key, left, top, width, height: plan.length, seen: false });
 }
 
-// Whether a room would go in rock the player has never seen, clear of everything else.
-function free(world, left, top, width, height) {
-    if (top < 1 || top + height > world.rows - 1) return false;
-    for (let row = top - 1; row <= top + height; row++) {
-        for (let column = left - 1; column <= left + width; column++) {
-            if (!isInside(world, column, row)) return false;
-            const index = cellIndex(world, column, row);
-            const rock = world.rock[index];
-            if (world.revealed[index] || world.built[index] || world.find[index] || world.folk[index]
-                || rock === ROCK.obsidian || rock === FLOOR) return false;
+// Where a room can go: in rock the player has never seen, clear of everything else. Looks over the
+// rows given once, and answers with a test of any rectangle whose top left corner is in them.
+function roomFinder(world, first, last) {
+    const { columns } = world;
+    const top = Math.max(0, first);
+    const height = Math.min(world.rows, last + 1) - top;
+    const blocked = new Uint8Array(columns * height);
+    const block = (left, from, right, to) => {
+        for (let row = Math.max(from, top); row <= Math.min(to, top + height - 1); row++) {
+            blocked.fill(1, (row - top) * columns + Math.max(left, 0), (row - top) * columns + Math.min(right, columns - 1) + 1);
         }
+    };
+    for (let index = top * columns; index < (top + height) * columns; index++) {
+        const rock = world.rock[index];
+        if (world.revealed[index] || world.built[index] || world.find[index] || world.folk[index]
+            || rock === ROCK.obsidian || rock === FLOOR) blocked[index - top * columns] = 1;
+    }
+    for (const other of world.places) {
+        block(other.left, other.top, other.left + other.width - 1, other.top + other.height - 1);
     }
     // Lift stations stay as they are.
-    if (left <= config.baseLastColumn + 1 && left + width >= config.baseFirstColumn - 1
-        && config.lifts.some(row => top <= row + 1 && top + height >= row - 2)) return false;
-    return world.places.every(other => left > other.left + other.width || left + width < other.left
-        || top > other.top + other.height || top + height < other.top);
+    for (const row of config.lifts) block(config.baseFirstColumn - 1, row - 2, config.baseLastColumn + 1, row + 1);
+    // sums[y][x]: how many blocked cells are above and left of (x, y), so any rectangle is four lookups.
+    const wide = columns + 1;
+    const sums = new Int32Array(wide * (height + 1));
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < columns; x++) {
+            sums[(y + 1) * wide + x + 1] = blocked[y * columns + x]
+                + sums[y * wide + x + 1] + sums[(y + 1) * wide + x] - sums[y * wide + x];
+        }
+    }
+    // Whether the rectangle, and one cell all round it, is free.
+    return (left, row, across, down) => {
+        const x0 = left - 1, x1 = left + across + 1, y0 = row - 1 - top, y1 = row + down + 1 - top;
+        if (x0 < 0 || x1 > columns || y0 < 0 || y1 > height || row < 1 || row + down > world.rows - 1) return false;
+        return sums[y1 * wide + x1] - sums[y0 * wide + x1] - sums[y1 * wide + x0] + sums[y0 * wide + x0] === 0;
+    };
 }
 
 // A curio, or someone, still unseen at about the same depth moves into a room's spot for one: the
@@ -474,6 +681,8 @@ function inPlace(world, index) {
         && row >= top && row < top + height);
 }
 
+const tallest = 20;   // no place is taller than this
+
 // Lays one room with its top in the rows given: the least used kind that belongs there and fits.
 function layOne(world, random, bandTop, bandRows, result) {
     const between = (low, high) => low + Math.floor(random() * (high - low + 1));
@@ -481,20 +690,30 @@ function layOne(world, random, bandTop, bandRows, result) {
     const slack = 12;
     const mine = mineAt(bandTop);   // the deep mines name theirs
     const order = LAYOUTS
-        .filter(({ key, rows: [highest, lowest] }) => mine ? mine.rooms.includes(key)
+        .filter(({ key, mines, rows: [highest, lowest] }) => mine ? mines || mine.rooms.includes(key)
             : bandTop + bandRows > highest - slack && bandTop <= lowest + slack)
         .map(layout => ({ layout, rank: used(layout.key) + random() }))
         .sort((a, b) => a.rank - b.rank);
+    const free = roomFinder(world, bandTop - 1, bandTop + bandRows + tallest);
     for (const { layout } of order) {
-        const width = layout.plan[0].length;
-        const height = layout.plan.length;
-        for (let tries = 0; tries < 80; tries++) {
-            const top = between(bandTop, bandTop + bandRows - 1);
-            const left = between(1, world.columns - 1 - width);
-            if (top < config.places.fromRow || !free(world, left, top, width, height)) continue;
-            stamp(world, layout, left, top, random() < 0.5, result);
-            return true;
+        const plan = planOf(layout, random, bandTop);
+        const width = plan[0].length;
+        const height = plan.length;
+        const spots = [];
+        for (let top = Math.max(bandTop, config.places.fromRow); top < bandTop + bandRows; top++) {
+            for (let left = 1; left <= world.columns - 1 - width; left++) {
+                if (free(left, top, width, height)) spots.push({ left, top });
+            }
+            // Near the highest there is, so that places pack together.
+            if (spots.length && top >= spots[0].top + 2) break;
         }
+        if (!spots.length) continue;
+        // Up against something, rather than leaving a gap too narrow to use.
+        const beside = (spot, step) => spots.some(other => other.top === spot.top && other.left === spot.left + step);
+        const snug = spots.filter(spot => !beside(spot, -1) || !beside(spot, 1));
+        const { left, top } = snug[between(0, snug.length - 1)];
+        stamp(world, layout, left, top, random() < 0.5, result, plan);
+        return true;
     }
     return false;
 }

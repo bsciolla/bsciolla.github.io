@@ -73,6 +73,9 @@ export function liftNear(column, row) {
 // The deep mine a row is in; undefined above them.
 export const mineAt = row => config.mines.findLast(mine => row > mine.fromRow);
 
+// How many times over damage counts in the zone a row is in.
+export const dangerAt = row => config.zones.findLast(zone => row >= zone.fromRow)?.danger ?? 1;
+
 // Plain rock: what gems, curios and hazards can be put in.
 export const PLAIN = new Set(["soil", "clay", "sandstone", "granite", "basalt", "packed", "limestone", "slate",
     "marble", "permafrost", "tarstone", "gneiss", "darkstone",

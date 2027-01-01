@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../digger/config.js";
-import { EMPTY, PLATEAU, ROCK, WATER, cellIndex, createWorld } from "../digger/world.js";
+import { EMPTY, PLATEAU, ROCK, WATER, cellIndex, createWorld, dangerAt } from "../digger/world.js";
 import { createRobot, place, placeCharge } from "../digger/robot.js";
 import { createHazards, notice, updateHazards } from "../digger/hazards.js";
 import { generateWorld } from "../digger/generate.js";
@@ -173,7 +173,7 @@ test("a boulder rolling into the robot hurts it", () => {
     place(robot, 12, 41);
     tell({ type: "broke", index: at(11, 38), material: "soil", blast: true });
     run(4000);
-    assert.equal(robot.hull, 100 - config.boulder.damage);
+    assert.equal(robot.hull, 100 - Math.round(config.boulder.damage * dangerAt(41)));
 });
 
 test("maps hold fractures and boulders, away from the base", () => {
