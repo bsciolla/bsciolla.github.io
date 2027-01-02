@@ -6,7 +6,7 @@
     "build": "npx @11ty/eleventy",
     "serve": "npx @11ty/eleventy --serve",
     "start": "npm run serve",
-    "test": "node --test \"digger-tests/*.test.mjs\""
+    "test": "node --test \"digger-tests/*.test.mjs\" \"roads-tests/*.test.mjs\""
   },
   "devDependencies": {
     "@11ty/eleventy": "^2.0.1",

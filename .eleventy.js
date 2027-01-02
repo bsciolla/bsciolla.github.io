@@ -8,6 +8,8 @@ module.exports = function(eleventyConfig) {
   eleventyConfig.addPassthroughCopy("demo.html");
   eleventyConfig.addPassthroughCopy("digger.html");
   eleventyConfig.addPassthroughCopy("digger");
+  eleventyConfig.addPassthroughCopy("roads.html");
+  eleventyConfig.addPassthroughCopy("roads");
   eleventyConfig.addPassthroughCopy({ "node_modules/pixi.js/dist/pixi.min.js": "lib/pixi.min.js" });
   // CSS is included via Nunjucks, no need to passthrough
   eleventyConfig.addPassthroughCopy("doc.js");

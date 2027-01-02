@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+
+<html>
+    <head>
+        <meta charset="utf-8">
+        <title>Lyon roads quiz</title>
+        <meta name="author" content="Bruno Sciolla">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+            body { margin: 8px; font-family: sans-serif; }
+            .help { margin: 0 0 6px; font-size: 13px; color: #555; }
+            button, select { padding: 6px 12px; border: 2px solid #555; border-radius: 8px; background: #fff;
+                color: #111; cursor: pointer; font-size: 14px; }
+            button:disabled { opacity: .4; cursor: default; }
+            .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+            canvas { display: block; border-radius: 6px; }
+            #map { cursor: crosshair; touch-action: none; }
+            #stage { position: relative; }
+            #mini { position: absolute; right: 8px; bottom: 8px; border: 3px solid #111827; }
+            #status { margin: 6px 0 2px; color: #555; font-size: 14px; }
+            #message { margin: 2px 0; min-height: 1.3em; }
+            #signs { min-height: 280px; }
+            #signs button { margin-right: 8px; }
+            .gantry { display: flex; justify-content: center; align-items: stretch; gap: 8px; }
+            #signs .panel { flex: 1; max-width: 300px; margin: 0; padding: 6px 10px; border: 3px solid #fff;
+                border-bottom: 8px solid; border-radius: 10px; background: #1d4ed8; color: #fff;
+                box-shadow: 0 0 0 1px #555; font-size: 16px; font-weight: bold; text-align: center; }
+            #signs .panel.trunk { background: #15803d; }
+            #signs .panel.link { background: #fff; color: #111; }
+            .panel .arrow { font-size: 26px; line-height: 26px; }
+            .panel small, .lane small { display: block; font-weight: normal; opacity: .8; }
+            .refs { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 2px 0; }
+            .ref { padding: 0 5px; border: 1px solid #fff; border-radius: 3px; background: #fff; color: #111; }
+            .ref.red { background: #dc2626; color: #fff; }
+            .ref.yellow { background: #facc15; color: #111; }
+            .exit { display: inline-block; padding: 0 6px; border-radius: 3px; background: #fff; color: #111;
+                border: 1px solid #111; font-size: 12px; }
+            .caption { margin: 8px 0 4px; font-size: 13px; color: #555; }
+            .lanes { display: flex; gap: 4px; overflow-x: auto; }
+            .lane { flex: 1; min-width: 80px; padding: 4px 6px; border-radius: 4px; background: #1d4ed8; color: #fff;
+                font-size: 13px; text-align: center; }
+            footer { margin-top: 12px; font-size: 12px; color: #777; }
+        </style>
+    </head>
+    <body>
+        <p class="help"><a href="/">Back to game selection</a> · Pick two places, then choose your way at each fork: click a panel, or Left, Up, Right or 1–4 · Space: skip ahead · H: hide the route · Esc: new trip</p>
+        <section id="planning">
+            <div class="bar">
+                <label>From <select id="from"></select></label>
+                <label>To <select id="to"></select></label>
+                <button type="button" id="go" disabled>Drive</button>
+                <button type="button" id="closer">+</button>
+                <button type="button" id="further">−</button>
+                <span id="summary">Loading the roads…</span>
+            </div>
+            <canvas id="map"></canvas>
+        </section>
+        <section id="driving" hidden>
+            <div class="bar">
+                <button type="button" id="new">New trip</button>
+                <label><input type="checkbox" id="route" checked> Suggested route on the minimap</label>
+            </div>
+            <div id="signs"></div>
+            <div id="stage">
+                <canvas id="view"></canvas>
+                <canvas id="mini"></canvas>
+            </div>
+            <p id="status"></p>
+            <p id="message"></p>
+        </section>
+        <footer>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Signs may be missing or out of date: trust the road.</footer>
+        <script type="module" src="roads/main.js"></script>
+    </body>
+</html>
